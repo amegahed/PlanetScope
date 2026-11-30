@@ -89,6 +89,7 @@ body, .orrery {
 .orrery .bar button.play { min-width: 74px; }
 .orrery .speed { display: flex; align-items: center; gap: 10px; font: 0.8rem var(--font-body); color: var(--text-muted); margin: 0; }
 .orrery .speed output { font-family: var(--font-body); color: var(--text); min-width: 10ch; font-variant-numeric: tabular-nums; }
+.orrery .date { font: 500 0.9rem var(--font-body); color: var(--text); min-width: 11ch; text-align: center; font-variant-numeric: tabular-nums; padding-left: 6px; }
 .orrery input[type="range"] { width: 130px; accent-color: var(--primary); margin: 0; }
 .orrery .bar button.hide { color: var(--text-muted); }
 .orrery .bar button.hide:hover { color: var(--secondary-text); }

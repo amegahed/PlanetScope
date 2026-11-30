@@ -1221,6 +1221,7 @@
 			state.moonDays += dt * Math.min(state.speed, CTRL.maxMoonSpeed);
 		}
 		render(now / 1000);
+		syncDate();
 		requestAnimationFrame(frame);
 	}
 	requestAnimationFrame(frame);
@@ -1231,6 +1232,18 @@
 	const syncPlay = () => { playBtn.textContent = state.playing ? 'Pause' : 'Play'; playBtn.setAttribute('aria-pressed', state.playing); };
 	syncPlay();
 	playBtn.addEventListener('click', () => { state.playing = !state.playing; saveFlag('orrery.playing', state.playing); syncPlay(); });
+
+	// Simulated date readout, e.g. "30 Nov 2026" (UTC). Only touches the DOM when the shown day changes.
+	const dateOut = document.getElementById('dateOut');
+	const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+	let shownDay = null;
+	function syncDate() {
+		const day = Math.floor(state.days + 0.5);    // J2000 is noon, so +0.5 makes the switch happen at midnight UTC
+		if (day === shownDay) return;
+		shownDay = day;
+		const d = new Date(J2000 - DAY / 2 + day * DAY);
+		dateOut.textContent = `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+	}
 
 	// Speed slider and its readout
 	const speedIn = document.getElementById('speed'), speedOut = document.getElementById('speedOut');
