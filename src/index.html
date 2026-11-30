@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Night Orrery</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;800&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="styles/styles.css">
+</head>
+<body>
+      <div class="orrery">
+        <h1 class="orrery-title" id="orreryTitle"></h1>
+        <div class="stage">
+          <canvas id="sky" tabindex="0" aria-label="Animated solar system seen from above and to the side"></canvas>
+        </div>
+        <div class="hud bottom">
+          <div class="bar">
+            <label class="speed" for="speed">Speed <input id="speed" type="range" min="0" max="100" step="any" value="48.9235"><output id="speedOut">7 days/s</output></label>
+            <button class="play" id="play" type="button">Pause</button>
+            <button id="labels" type="button" aria-pressed="true">Labels</button>
+            <button id="today" type="button">Today</button>
+            <button id="reset" type="button">Reset view</button>
+            <button class="hide" id="hideHud" type="button" title="Hide controls (H)">Hide</button>
+          </div>
+          <button class="show-hud" id="showHud" type="button" title="Show controls (H)">Controls</button>
+        </div>
+      </div>
+
+<script src="scripts/data.js"></script>
+<script src="scripts/main.js"></script>
+</body>
+</html>

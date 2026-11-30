@@ -1,0 +1,1363 @@
+// Night Orrery: an animated, stylized solar system drawn on a single <canvas>.
+// Reads body data from SOLAR_DATA (scripts/data.js), generates planet surfaces once at startup,
+// then redraws the whole scene every animation frame.
+//
+// Coordinate system: heliocentric, Sun at the origin, the orbital plane is x/y and z points "up"
+// out of that plane. Distances are in stylized scene units, not real AU.
+// Everything is wrapped in an IIFE so nothing leaks into the global scope.
+(() => {
+
+	// ----- Setup and constants -----
+	const canvas = document.getElementById('sky');
+	const ctx = canvas.getContext('2d');
+
+	// The scene's box; its background is the page's background color, and its CSS supplies the label colors
+	const stage = canvas.closest('.orrery');
+
+	// Label text colors, read from the site's CSS each frame so they follow the light / dark theme:
+	// planets are primary (blue) and turn secondary (orange) when hovered; the Sun's label is always secondary
+	// Settings in SOLAR_DATA.labels (see data.js)
+	const LABEL = SOLAR_DATA.labels;
+	const labelColors = { normal: LABEL.color, hover: LABEL.hoverColor };
+
+	// Label font size (CSS pixels) and family, read each frame from the control bar's buttons so the two always match
+	// (the site's body font, --font-body)
+	const sizeRef = document.getElementById('play');
+	let labelSize = LABEL.size, labelFamily = LABEL.family;
+
+	// Title at the top, from SOLAR_DATA.title
+	const titleEl = document.getElementById('orreryTitle');
+	if (titleEl) titleEl.textContent = SOLAR_DATA.title || '';
+	const TAU = Math.PI * 2, DEG = Math.PI / 180;
+
+	// Reference epoch for the orbital elements (noon UTC, 1 Jan 2000); simulation time is counted in days since then
+	const J2000 = Date.UTC(2000, 0, 1, 12);
+	const DAY = 86400000;
+
+	// ----- Orbits -----
+	const { planets: PLANETS, orbitRadius: ORBIT_R, shading: SHADE } = SOLAR_DATA;
+
+	// Look and behavior settings (see data.js)
+	const { stars: STAR, moons: MOON_CFG, orbits: ORB, highlight: HL, lighting: LIGHT, earth: EARTH_FX, surfaces: SURF,
+		ringLighting: RING_LIGHT, render: RENDER, controls: CTRL } = SOLAR_DATA;
+
+	// Give each planet its stylized orbit radius and cache the sines/cosines of its orbit tilt (only Pluto's is non-zero)
+	PLANETS.forEach(p => {
+		p.R = ORBIT_R[p.name];
+		p.ci = Math.cos(p.inc || 0); p.si = Math.sin(p.inc || 0); p.cn = Math.cos(p.node || 0); p.sn = Math.sin(p.node || 0);
+	});
+
+	// Position on a circular orbit at angle th (radians), tilted by inclination `inc` about the ascending node `node`. Returns [x, y, z].
+	function orbitPos(p, th) {
+		const u = th - (p.node || 0), x = p.R * Math.cos(u), y = p.R * Math.sin(u) * p.ci;
+		return [x * p.cn - y * p.sn, x * p.sn + y * p.cn, p.R * Math.sin(u) * p.si];
+	}
+
+	// Asteroid belt particles
+	// Seeded random number generator, so the belt and starfield look the same on every load
+	const rand = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+
+	// Belt settings from SOLAR_DATA.belt (see data.js). Each rock gets a distance between minAU and maxAU, which sets its orbital speed
+	// (Kepler's third law: P ∝ a^1.5) and, scaled linearly between Mars's and Jupiter's stylized orbits, where it's drawn;
+	// plus a small vertical scatter, size and opacity
+	const BELT_CFG = SOLAR_DATA.belt;
+	const BELT_COLOR = BELT_CFG.color.join(',');
+	// Real distance (AU) -> stylized scene distance, interpolating linearly between the planets' real distances and their
+	// orbitRadius values (from the Sun at 0 out to Pluto; beyond Pluto it continues at the Neptune-Pluto rate).
+	// Exact at every planet's orbit; used for the asteroid belt.
+	const auToScene = (() => {
+		const pts = [[0, 0], ...SOLAR_DATA.planets.map(p => [p.a, SOLAR_DATA.orbitRadius[p.name]])].sort((u, v) => u[0] - v[0]);
+		return au => {
+			let i = 1;
+			while (i < pts.length - 1 && au > pts[i][0]) i++;
+			const [a0, r0] = pts[i - 1], [a1, r1] = pts[i];
+			return r0 + (au - a0) / (a1 - a0) * (r1 - r0);
+		};
+	})();
+
+	// A smooth version for long paths like the comet's: the planets' stylized spacing isn't a smooth pattern, so any mapping
+	// forced exactly through every orbit speeds up and slows down between them, and a long path picks that up as lumps.
+	// Instead this is one smooth curve, scene = A * ln(1 + (au / B)^p), with A, B and p fitted to the planets when the page
+	// loads (least relative error). It stays within about 10-15% of every orbit.
+	const auToSceneSmooth = (() => {
+		const pts = SOLAR_DATA.planets.map(p => [p.a, SOLAR_DATA.orbitRadius[p.name]]);
+		let best = { err: Infinity, A: 1, B: 1, p: 1 };
+		const tryFit = (B, p) => {
+			if (B <= 0 || p <= 0) return;
+			const f = pts.map(([au]) => Math.log(1 + (au / B) ** p));
+			let num = 0, den = 0;
+			pts.forEach(([, r], k) => { num += f[k] / r; den += f[k] * f[k] / (r * r); });
+			const A = num / den;    // best A for this B and p (least squares on relative error)
+			const err = Math.max(...pts.map(([, r], k) => Math.abs(A * f[k] - r) / r));
+			if (err < best.err) best = { err, A, B, p };
+		};
+
+		// Coarse search, then a fine one around the best coarse result
+		for (let B = 0.05; B <= 3; B += 0.05) for (let p = 0.5; p <= 4; p += 0.1) tryFit(B, p);
+		const { B: B0, p: p0 } = best;
+		for (let i = -10; i <= 10; i++) for (let j = -10; j <= 10; j++) tryFit(B0 + i * 0.005, p0 + j * 0.01);
+		return au => best.A * Math.log(1 + (au / best.B) ** best.p);
+	})();
+	const BELT = Array.from({ length: BELT_CFG.count }, () => {
+		const c = BELT_CFG, a = c.minAU + rand() * (c.maxAU - c.minAU);
+		return { R: auToScene(a), L0: rand() * 360, P: 365.256 * Math.pow(a, 1.5), z: (rand() - 0.5) * c.thickness,
+			s: c.minSize + rand() * (c.maxSize - c.minSize), o: c.minOpacity + rand() * (c.maxOpacity - c.minOpacity) };
+	});
+
+	// Background stars (SOLAR_DATA.stars) in screen-fraction coordinates; a few are larger. ph/tw set each star's twinkle phase and rate.
+	const lerp = (a, b, t) => a + (b - a) * t;
+	const STAR_COLOR = STAR.color.join(',');
+	const STARS = Array.from({ length: STAR.count }, () => ({ x: rand(), y: rand(),
+		s: rand() < STAR.bigFraction ? lerp(...STAR.bigSize, rand()) : lerp(...STAR.size, rand()),
+		o: lerp(...STAR.opacity, rand()), ph: rand() * TAU, tw: lerp(...STAR.twinkleRate, rand()) }));
+
+	// ----- Procedural surface maps (equirectangular albedo, generated once) -----
+	// Each map is MW x MH texels covering longitude 0-360° by latitude +90° to -90°.
+	// Surfaces are made from 3D noise sampled on the unit sphere, so there are no seams at the poles or date line.
+	const MW = SURF.width, MH = SURF.height;
+
+	// Integer hash of a 3D lattice point -> pseudo-random number in [0, 1)
+	function hash3(x, y, z) {
+		let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 1274126177);
+		h = Math.imul(h ^ (h >>> 13), 1274126177);
+		return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+	}
+
+	// Smooth 3D value noise: random values at lattice corners, blended with a smoothstep curve
+	function vnoise(x, y, z) {
+		const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+		const xf = x - xi, yf = y - yi, zf = z - zi;
+		const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), w = zf * zf * (3 - 2 * zf);
+		const l = (a, b, t) => a + (b - a) * t;
+		return l(
+			l(l(hash3(xi, yi, zi), hash3(xi + 1, yi, zi), u), l(hash3(xi, yi + 1, zi), hash3(xi + 1, yi + 1, zi), u), v),
+			l(l(hash3(xi, yi, zi + 1), hash3(xi + 1, yi, zi + 1), u), l(hash3(xi, yi + 1, zi + 1), hash3(xi + 1, yi + 1, zi + 1), u), v), w);
+	}
+
+	// Fractal noise: sums `oct` octaves of value noise at doubling frequency and halving strength.
+	// `seed` offsets the sample point so different features get unrelated patterns. Result is roughly 0.2-0.8, centred on 0.5.
+	function fbm(x, y, z, oct, seed) {
+		let a = 0.5, f = 1, s = 0, n = 0;
+		for (let i = 0; i < oct; i++) { s += a * vnoise(x * f + seed * 17.3, y * f - seed * 7.1, z * f + seed * 3.9); n += a; a *= 0.5; f *= 2.07; }
+		return s / n;
+	}
+
+	// smoothstep: 0 at e0, 1 at e1, smooth in between (works with e0 > e1 to fade the other way)
+	const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+
+	// Linear blend between two RGB colors (components 0-1)
+	const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+	// Wrap an angle into [-π, π), used to measure longitude distance across the date line
+	const wrapPi = a => a - TAU * Math.floor((a + Math.PI) / TAU);
+
+	// Random craters on the unit sphere: center direction, angular radius r (mostly small), and cos of the search radius
+	const CRATER = SURF.craterLook;
+	function craterSet({ seed, count, minRadius: r0, maxRadius: r1 }) {
+		let s = seed; const rnd = () => (s = (s * 48271) % 2147483647) / 2147483647;
+		return Array.from({ length: count }, () => {
+			const z = rnd() * 2 - 1, ph = rnd() * TAU, c = Math.sqrt(1 - z * z), r = r0 + (r1 - r0) * rnd() ** 2;
+			return { x: c * Math.cos(ph), y: c * Math.sin(ph), z, r, cos: Math.cos(r * CRATER.rimEnd) };
+		});
+	}
+
+	// Darken the crater floor and brighten a thin rim for every crater covering this point
+	function cratered(col, x, y, z, set) {
+		for (const c of set) {
+			const d = x * c.x + y * c.y + z * c.z;
+			if (d < c.cos) continue;
+			const k = Math.acos(Math.min(1, d)) / c.r;
+			const f = k < CRATER.rimStart ? CRATER.floor + CRATER.floorRise * k : k < CRATER.rimEnd ? CRATER.rim : 1;
+			col = [col[0] * f, col[1] * f, col[2] * f];
+		}
+		return col;
+	}
+	const CR_MERC = craterSet(SURF.craters.Mercury), CR_MOON = craterSet(SURF.craters.Moon), CR_MARS = craterSet(SURF.craters.Mars);
+	const CR_GANY = craterSet(SURF.craters.Ganymede), CR_CALL = craterSet(SURF.craters.Callisto);
+
+	// One function per body. Each receives a point on the unit sphere (x, y, z) plus its latitude and longitude
+	// in radians, and returns { c: [r, g, b] } albedo color. Earth also returns e: [ocean shine, city lights, cloud cover].
+	// Colors, feature positions and latitude bands come from SOLAR_DATA.surfaces.bodies (see data.js); the noise patterns are here.
+	const SB = SURF.bodies;
+
+	// Elliptical feature (storm, plain) from settings { lat, lon, width, height } in degrees: < 1 inside, 1 on the edge
+	const ellipse = (f, lat, lon) => (wrapPi(lon - f.lon * DEG) / (f.width * DEG)) ** 2 + ((lat - f.lat * DEG) / (f.height * DEG)) ** 2;
+
+	// Heart shape from settings { lat, lon, width, height, rotation } in degrees: the classic heart curve
+	// (u² + v² - 1)³ - u²v³, which is < 0 inside (-1 at the centre) and 0 on the outline. Lobes point north before rotation
+	// (degrees, counterclockwise as seen on the map). The point is first projected onto a flat plane touching the sphere at the
+	// heart's centre, so the heart keeps its shape at any latitude (even near a pole).
+	const heartShape = (f, lat, lon) => {
+		const la0 = f.lat * DEG, dl = lon - f.lon * DEG, cl = Math.cos(lat);
+		if (Math.sin(la0) * Math.sin(lat) + Math.cos(la0) * cl * Math.cos(dl) <= 0) return 1;    // far side of the sphere
+		const px = cl * Math.sin(dl), py = Math.cos(la0) * Math.sin(lat) - Math.sin(la0) * cl * Math.cos(dl);
+		const a = (f.rotation || 0) * DEG, x = px / (f.width * DEG), y = py / (f.height * DEG);
+		const u = x * Math.cos(a) + y * Math.sin(a), v = -x * Math.sin(a) + y * Math.cos(a), q = u * u + v * v - 1;
+		return q * q * q - u * u * v * v * v;
+	};
+
+	const SURFACE = {
+
+		// Grey-brown mottled rock covered in craters
+		Mercury(x, y, z) {
+			const S = SB.Mercury, n = fbm(x * 3, y * 3, z * 3, 5, 1);
+			return { c: cratered(mix3(S.dark, S.light, clamp(n * 1.6 - 0.3, 0, 1)), x, y, z, CR_MERC) };
+		},
+
+		// Creamy yellow cloud deck with soft, swirling bands
+		Venus(x, y, z, lat) {
+			const S = SB.Venus, w = fbm(x * 2, y * 2, z * 2, 4, 3), f = fbm(x * 7, y * 7, z * 7, 3, 4);
+			const band = 0.5 + 0.5 * Math.sin(lat * S.bands + w * 7 + x * 1.5);
+			return { c: mix3(S.pale, S.dark, clamp(band * 0.55 + (f - 0.5) * 0.8, 0, 1)) };
+		},
+
+		// Noise "height" above a threshold is land, otherwise ocean. Land colour depends on latitude and moisture
+		// (forest, desert band, tundra, ice). Clouds are a separate layer that drifts over the surface.
+		Earth(x, y, z, lat) {
+			const S = SB.Earth, alat = Math.abs(lat) / DEG;
+			const h = fbm(x * 1.8, y * 1.8, z * 1.8, 6, 11);
+			const c0 = fbm(x * 2.6, y * 2.6, z * 5.5, 5, 14);
+			const cloud = clamp(smooth(S.cloudCover[0], S.cloudCover[1], c0) + S.equatorClouds * Math.exp(-((alat / 7) ** 2)) * smooth(0.45, 0.6, c0), 0, 0.95);
+			let col, spec = 0, lights = 0;
+
+			// Land
+			if (h > S.land) {
+				const veg = fbm(x * 4, y * 4, z * 4, 4, 12), db = S.desertLat;
+				const dry = clamp(smooth(db[0], db[1], alat) * (1 - smooth(db[2], db[3], alat)) * 1.2 + (veg - 0.5) * 1.6, 0, 1);
+				col = mix3(S.forest, S.desert, dry);
+				col = mix3(col, S.mountain, smooth(S.mountainHeight[0], S.mountainHeight[1], h) * S.mountainStrength);
+				col = mix3(col, S.tundra, smooth(S.tundraLat[0], S.tundraLat[1], alat));
+				if (alat > S.iceCapLat + (veg - 0.5) * 10) col = S.ice;
+				else lights = smooth(0.58, 0.72, fbm(x * 16, y * 16, z * 16, 3, 13)) * (1 - dry * 0.6) * (1 - smooth(S.citiesLat[0], S.citiesLat[1], alat));
+			} else {
+
+				// Ocean: lighter near coasts, deeper blue offshore, shiny (spec = 1), with polar sea ice
+				col = mix3(S.shallow, S.deep, smooth(0.52, 0.42, h));
+				spec = 1;
+				if (alat > S.seaIceLat) { col = S.seaIce; spec = 0; }
+			}
+			return { c: col, e: [spec, lights, cloud] };
+		},
+
+		// Rust-red surface with darker regions, a few craters and white polar caps
+		Mars(x, y, z, lat) {
+			const S = SB.Mars, n = fbm(x * 2.5, y * 2.5, z * 2.5, 5, 21), f = fbm(x * 10, y * 10, z * 10, 3, 22);
+			let col = mix3(S.light, S.dark, smooth(0.5, 0.64, n) * 0.85);
+			col = cratered(col.map(v => v * (0.88 + 0.24 * f)), x, y, z, CR_MARS);
+			if (Math.abs(lat) / DEG > (lat > 0 ? S.northCapLat : S.southCapLat) + (f - 0.5) * 8) col = S.cap;
+			return { c: col };
+		},
+
+		// wl is latitude with a little noise added so band edges wobble; `fine` is noise stretched east-west to make streaks
+		Jupiter(x, y, z, lat, lon) {
+			const S = SB.Jupiter, alat = Math.abs(lat) / DEG;
+			const wl = lat + (fbm(x * 3, y * 3, z * 3, 4, 31) - 0.5) * 0.12;
+			const fine = fbm(x * 2.5, y * 2.5, z * 26, 4, 32);
+
+			// Two dominant dark belts (north and south equatorial belts) over a pale, faintly banded body
+			const wd = wl / DEG;
+			let belt = 0;
+			for (const [c, w] of S.belts) belt += Math.exp(-(((wd - c) / w) ** 2));
+			belt = clamp(belt, 0, 1);
+
+			// Subtle minor belts at their real latitudes (temperate and higher), then the two main belts on top
+			let minor = 0;
+			for (const [c, w, k] of S.minorBelts) minor += k * Math.exp(-(((wd - c) / w) ** 2));
+			let col = mix3(S.zone, S.minorBelt, clamp(minor, 0, 1) * S.minorStrength);
+			col = mix3(col, S.belt, belt * S.beltStrength);
+
+			// Faint warm tint on the equator, then greyer poles and a touch of streaky texture
+			col = mix3(col, S.equator, S.equatorTint * (1 - smooth(4, 10, alat)));
+			col = mix3(col, S.pole, smooth(S.poleLat[0], S.poleLat[1], alat));
+			col = col.map(v => v * (0.95 + 0.1 * fine));
+
+			// Great Red Spot (e < 1 is inside), with a pale collar around it
+			const e = ellipse(S.spot, lat, lon);
+			if (e < 1) col = mix3(col, S.spot.color, smooth(1, 0.35, e) * 0.95);
+			else if (e < 1.5) col = mix3(col, S.spot.collar, smooth(1.5, 1.05, e) * 0.7);
+			return { c: col };
+		},
+
+		// Soft, low-contrast golden bands and a blue-grey north polar region
+		Saturn(x, y, z, lat) {
+			const S = SB.Saturn, wl = lat + (fbm(x * 3, y * 3, z * 3, 3, 41) - 0.5) * 0.05, fine = fbm(x * 2, y * 2, z * 30, 3, 42);
+			let col = mix3(S.dark, S.light, 0.5 + 0.5 * Math.sin(wl * S.bands));
+			col = col.map(v => v * (0.97 + 0.06 * fine));
+			col = mix3(col, S.pole, smooth(S.poleLat[0], S.poleLat[1], lat / DEG) * 0.7);
+			return { c: col };
+		},
+
+		// Almost featureless cyan with very faint banding and a brighter pole
+		Uranus(x, y, z, lat) {
+			const S = SB.Uranus, f = fbm(x * 2, y * 2, z * 14, 3, 51);
+			const col = S.color.map(v => v * (0.97 + 0.04 * Math.sin(lat * S.bands) + 0.05 * (f - 0.5)));
+			return { c: mix3(col, S.pole, smooth(S.poleLat[0], S.poleLat[1], lat / DEG) * 0.6) };
+		},
+
+		// Deep blue bands, a dark storm spot and bright white cloud streaks at mid-latitudes
+		Neptune(x, y, z, lat, lon) {
+			const S = SB.Neptune, alat = Math.abs(lat) / DEG, cl = S.cloudLat;
+			const w = fbm(x * 2.5, y * 2.5, z * 2.5, 4, 61), streak = fbm(x * 2, y * 2, z * 22, 3, 62);
+			let col = mix3(S.dark, S.light, 0.5 + 0.5 * Math.sin(lat * S.bands + (w - 0.5) * 3));
+			const e = ellipse(S.spot, lat, lon);
+			if (e < 1) col = mix3(col, S.spot.color, smooth(1, 0.4, e));
+			col = mix3(col, S.clouds, smooth(0.64, 0.74, streak) * smooth(cl[0], cl[1], alat) * (1 - smooth(cl[2], cl[3], alat)) * 0.8);
+			return { c: col };
+		},
+
+		// Tan ice with dark reddish-brown equatorial regions and the heart-shaped plain (Tombaugh Regio)
+		Pluto(x, y, z, lat, lon) {
+			const S = SB.Pluto, n = fbm(x * 2.2, y * 2.2, z * 2.2, 5, 81), f = fbm(x * 9, y * 9, z * 9, 3, 82);
+			const dark = smooth(0.48, 0.6, n) * (1 - smooth(S.darkLat[0], S.darkLat[1], Math.abs(lat) / DEG));
+			let col = mix3(S.ice, S.dark, dark * 0.9);
+			const hf = heartShape(S.heart, lat, lon);
+			if (hf < S.heart.edge) col = mix3(col, S.heart.color, smooth(S.heart.edge, -S.heart.edge, hf) * S.heart.strength);
+			col = mix3(col, S.pole, smooth(S.poleLat[0], S.poleLat[1], lat / DEG));
+			return { c: col.map(v => v * (0.9 + 0.2 * f)) };
+		},
+
+		// Light grey highlands, darker maria ("seas") and craters
+		Moon(x, y, z) {
+			const S = SB.Moon, m = fbm(x * 1.6, y * 1.6, z * 1.6, 4, 71), f = fbm(x * 8, y * 8, z * 8, 3, 72);
+			const col = mix3(S.highlands, S.maria, smooth(0.53, 0.6, m)).map(v => v * (0.9 + 0.2 * f));
+			return { c: cratered(col, x, y, z, CR_MOON) };
+		},
+
+		// Io: sulfur plains with orange and frost patches, dark volcanic spots and darker poles
+		Io(x, y, z, lat) {
+			const S = SB.Io, n = fbm(x * 2.5, y * 2.5, z * 2.5, 5, 91), f = fbm(x * 6, y * 6, z * 6, 4, 92), v = fbm(x * 14, y * 14, z * 14, 3, 93);
+			let col = mix3(S.sulfur, S.orange, smooth(0.45, 0.62, n) * 0.8);
+			col = mix3(col, S.frost, smooth(0.6, 0.72, f) * 0.7);
+			col = mix3(col, S.volcano, smooth(S.volcanoes, S.volcanoes + 0.06, v));
+			return { c: mix3(col, S.pole, smooth(S.poleLat[0], S.poleLat[1], Math.abs(lat) / DEG) * 0.6) };
+		},
+
+		// Europa: bright ice with tan patches and two crossing sets of thin reddish cracks (where noise passes through its midpoint)
+		Europa(x, y, z) {
+			const S = SB.Europa, n = fbm(x * 2, y * 2, z * 2, 4, 94);
+			const l1 = fbm(x * 3, y * 3, z * 3, 4, 95), l2 = fbm(x * 5, y * 5, z * 5, 3, 96);
+			const crack = Math.max(1 - smooth(0, S.crackWidth, Math.abs(l1 - 0.5)), 0.7 * (1 - smooth(0, S.crackWidth * 0.7, Math.abs(l2 - 0.5))));
+			const col = mix3(S.ice, S.tan, smooth(0.45, 0.65, n) * 0.7);
+			return { c: mix3(col, S.lineae, crack * 0.8) };
+		},
+
+		// Ganymede: dark and light terrain with streaky grooves, craters and frosty poles
+		Ganymede(x, y, z, lat) {
+			const S = SB.Ganymede, n = fbm(x * 2, y * 2, z * 2, 5, 97), g = fbm(x * 12, y * 12, z * 3, 3, 98);
+			let col = mix3(S.dark, S.light, smooth(0.46, 0.56, n)).map(v => v * (0.92 + 0.16 * g));
+			col = cratered(col, x, y, z, CR_GANY);
+			return { c: mix3(col, S.frost, smooth(S.poleLat[0], S.poleLat[1], Math.abs(lat) / DEG) * 0.6) };
+		},
+
+		// Callisto: dark, crater-saturated surface with bright speckles of ice
+		Callisto(x, y, z) {
+			const S = SB.Callisto, n = fbm(x * 3, y * 3, z * 3, 4, 99), sp = fbm(x * 22, y * 22, z * 22, 3, 100);
+			let col = mix3(S.dark, S.light, smooth(0.4, 0.65, n));
+			col = mix3(col, S.speckles, smooth(0.66, 0.74, sp) * 0.8);
+			return { c: cratered(col, x, y, z, CR_CALL) };
+		},
+
+		// Titan: smooth orange haze with faint bands and a darker north polar hood
+		Titan(x, y, z, lat) {
+			const S = SB.Titan, w = fbm(x * 2, y * 2, z * 2, 3, 101);
+			const col = mix3(S.haze, S.dark, (0.5 + 0.5 * Math.sin(lat * S.bands + (w - 0.5) * 2)) * 0.35);
+			return { c: mix3(col, S.pole, smooth(S.poleLat[0], S.poleLat[1], lat / DEG) * 0.5) };
+		},
+	};
+
+	// Run a SURFACE function for every texel and store the results.
+	// alb = albedo colors (RGB floats); ex = Earth's extra channels, or null for other bodies.
+	function buildMap(fn) {
+		const alb = new Float32Array(MW * MH * 3); let ex = null;
+		for (let j = 0; j < MH; j++) {
+			const lat = (0.5 - (j + 0.5) / MH) * Math.PI, cl = Math.cos(lat), z = Math.sin(lat);
+			for (let i = 0; i < MW; i++) {
+				const lon = (i + 0.5) / MW * TAU, x = cl * Math.cos(lon), y = cl * Math.sin(lon);
+				const r = fn(x, y, z, lat, lon), k = (j * MW + i) * 3;
+				alb[k] = r.c[0]; alb[k + 1] = r.c[1]; alb[k + 2] = r.c[2];
+				if (r.e) { ex = ex || new Float32Array(MW * MH * 3); ex[k] = r.e[0]; ex[k + 1] = r.e[1]; ex[k + 2] = r.e[2]; }
+			}
+		}
+		return { alb, ex };
+	}
+
+	// Box-blur a map (wrapping in longitude) so cloud bands blend into each other
+	function blurMap(alb, rad, passes) {
+		const tmp = new Float32Array(alb.length);
+		for (let p = 0; p < passes; p++) {
+			for (let j = 0; j < MH; j++) for (let i = 0; i < MW; i++) for (let c = 0; c < 3; c++) {
+				let s = 0;
+				for (let k = -rad; k <= rad; k++) s += alb[(j * MW + ((i + k + MW) % MW)) * 3 + c];
+				tmp[(j * MW + i) * 3 + c] = s / (2 * rad + 1);
+			}
+			for (let j = 0; j < MH; j++) for (let i = 0; i < MW; i++) for (let c = 0; c < 3; c++) {
+				let s = 0;
+				for (let k = -rad; k <= rad; k++) s += tmp[(clamp(j + k, 0, MH - 1) * MW + i) * 3 + c];
+				alb[(j * MW + i) * 3 + c] = s / (2 * rad + 1);
+			}
+		}
+	}
+
+	// Attach shading settings and build every planet's surface map (takes a moment at load). Planets listed in
+	// SOLAR_DATA.surfaces.blur (the gas giants) get a light blur so their bands blend softly.
+	PLANETS.forEach(p => {
+		p.sh = SHADE[p.name]; Object.assign(p, buildMap(SURFACE[p.name]));
+		const blur = SURF.blur[p.name];
+		if (blur) blurMap(p.alb, blur[0], blur[1]);
+	});
+
+	// Moons aren't clickable bodies; their settings are in SOLAR_DATA.moons. Equatorial moons share their planet's tilt,
+	// so their orbit lies in its equator plane and the same face always points at the planet.
+	const MOONS = MOON_CFG.map(m => {
+		const parent = PLANETS.find(p => p.name === m.parent);
+		const sh = m.equatorial ? { ...m.shading, tilt: parent.sh.tilt } : m.shading;
+		return { ...m, parent, sh, ...buildMap(SURFACE[m.name]) };
+	});
+
+	// ----- State -----
+	// Respect the OS "reduce motion" setting by starting paused
+	const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const nowDays = () => (Date.now() - J2000) / DAY;
+
+	// Camera settings, all from SOLAR_DATA.view (see data.js). Angles are converted to radians.
+	// Starting camera ("Reset view" returns here): az = rotation around the Sun, el = height above the orbital plane,
+	// zoom = multiplier on the fit-to-screen scale.
+	const VIEW = SOLAR_DATA.view;
+	const DEFAULT_VIEW = { az: VIEW.azimuth * DEG, el: VIEW.tilt * DEG, zoom: VIEW.zoom };
+
+	// Zoom limits (multipliers on the fit-to-screen scale) and tilt limits for dragging
+	const ZOOM_MIN = VIEW.minZoom, ZOOM_MAX = VIEW.maxZoom;
+	const TILT_MIN = VIEW.minTilt * DEG, TILT_MAX = VIEW.maxTilt * DEG;
+
+	// Everything that changes while the page runs. days = simulation time (days since J2000), speed = days per real second,
+	// hover = the body under the mouse (or null).
+	// Saved choices (play / pause, labels on / off) are remembered in this browser across reloads
+	function loadFlag(key, fallback) {
+		let v = null;
+		try { v = localStorage.getItem(key); } catch (err) { /* storage unavailable */ }
+		return v === '1' ? true : v === '0' ? false : fallback;
+	}
+	function saveFlag(key, on) {
+		try { localStorage.setItem(key, on ? '1' : '0'); } catch (err) { /* storage unavailable */ }
+	}
+
+	const state = { days: nowDays(), spinDays: 0, moonDays: nowDays(), coronaDays: 0, playing: loadFlag('orrery.playing', !reduced), speed: 7, labels: loadFlag('orrery.labels', true),
+		az: DEFAULT_VIEW.az, el: DEFAULT_VIEW.el, zoom: DEFAULT_VIEW.zoom, hover: null };
+
+	// ----- Camera and projection -----
+	// W/H = canvas size in CSS pixels, dpr = device pixel ratio (capped at render.maxPixelRatio for speed),
+	// scale = scene units -> pixels, (cx, cy) = screen position of the Sun
+	let W = 0, H = 0, dpr = 1, scale = 1, cx = 0, cy = 0;
+
+	// Height of the site header in CSS pixels; the scene's center is raised by half of it
+	let headerH = 0;
+
+	// Camera distance from the Sun in scene units. Larger = weaker perspective.
+	const D = VIEW.distance;
+
+	// Match the canvas's backing store to its displayed size so drawing stays sharp on high-DPI screens
+	function resize() {
+		dpr = Math.min(window.devicePixelRatio || 1, RENDER.maxPixelRatio);
+		W = canvas.clientWidth; H = canvas.clientHeight;
+		const header = document.querySelector('.site-header');
+		headerH = header ? header.offsetHeight : 0;
+		canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+	}
+	window.addEventListener('resize', resize);
+	if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas);
+	resize();
+
+	// Cached sin/cos of the camera angles, plus the camera's right (RW), up (UW) and toward-viewer (TW) unit vectors in world space
+	let ca, sa, ce, se, RW, UW, TW;
+
+	// Recompute the camera basis and the scale that fits Pluto's orbit on screen, then apply the zoom.
+	// The fit uses the default camera height, not the current one, so tilting the view doesn't change the scale (only zoom does).
+	function camera() {
+		ca = Math.cos(state.az); sa = Math.sin(state.az); ce = Math.cos(state.el); se = Math.sin(state.el);
+		RW = [ca, -sa, 0]; UW = [sa * se, ca * se, ce]; TW = [-sa * ce, -ca * ce, se];
+		const extent = PLANETS[PLANETS.length - 1].R + VIEW.fitPadding;
+		const reserve = Math.min(VIEW.barReserve, H * VIEW.barReserveFraction);    // room kept free for the control bar; less on short screens (phones held sideways)
+		const fit = Math.min(W / (2 * extent + VIEW.fitMarginX), (H - reserve) / (2 * extent * Math.abs(Math.sin(DEFAULT_VIEW.el)) + VIEW.fitMarginY));
+		scale = Math.max(VIEW.minScale, fit) * state.zoom;
+		cx = W / 2; cy = H / 2 - headerH / 2;    // centered in the whole window, header included
+	}
+
+	// Project a world point to the screen with simple perspective.
+	// Returns screen x/y, k (pixels per scene unit at that depth) and depth (larger = farther away, used to sort drawing order).
+	function proj(x, y, z) {
+		const x1 = x * ca - y * sa, y1 = x * sa + y * ca;
+		const depth = D + y1 * ce - z * se;
+		const up = y1 * se + z * ce;
+		const k = D / depth * scale;
+		return { x: cx + x1 * k, y: cy - up * k, k, depth };
+	}
+
+	// Orbital angle at a given time: starting angle plus a steady rate of one orbit per period (circular orbits)
+	const angleAt = (p, days) => (p.L0 + 360 * days / p.P) * DEG;
+
+	// ----- Drawing -----
+	// Starfield with a gentle twinkle
+	function drawStars(t) {
+		for (const s of STARS) {
+			const o = s.o * (1 - STAR.twinkle + STAR.twinkle * Math.sin(t * s.tw + s.ph));
+			ctx.fillStyle = `rgba(${STAR_COLOR},${o})`;
+			ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.s, 0, TAU); ctx.fill();
+		}
+	}
+
+	// Faint orbit line (highlighted in the planet's colour on hover) plus a glowing trail behind the planet
+	function drawOrbit(p) {
+		const sel = state.hover === p;
+		ctx.beginPath();
+		for (let i = 0; i <= ORB.segments; i++) {
+			const th = i / ORB.segments * TAU, q = proj(...orbitPos(p, th));
+			i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y);
+		}
+		ctx.strokeStyle = sel ? hexA(p.glow, ORB.hoverOpacity) : ORB.color;
+		ctx.lineWidth = sel ? ORB.hoverWidth : ORB.width;
+		ctx.stroke();
+
+		// Glowing trail behind the planet
+		const th0 = p.theta, span = ORB.trailLength * DEG, N = ORB.trailSegments;
+		let prev = proj(...orbitPos(p, th0 - span));
+		for (let i = 1; i <= N; i++) {
+			const th = th0 - span + span * i / N, q = proj(...orbitPos(p, th));
+			ctx.strokeStyle = hexA(p.glow, ORB.trailOpacity * (i / N) ** 2);
+			ctx.lineWidth = 1 + ORB.trailWidth * (i / N) * Math.min(ORB.trailMaxScale, scale);
+			ctx.beginPath(); ctx.moveTo(prev.x, prev.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+			prev = q;
+		}
+	}
+
+	// Asteroid belt: tiny dots, each moving at its own Kepler speed.
+	// beltRocks() projects every rock and returns them sorted far-to-near; drawRock() draws one.
+	// render() interleaves them with the Sun and planets by depth, so rocks in front of a planet are drawn over it.
+	function beltRocks() {
+		const rocks = BELT.map(b => {
+			const th = (b.L0 + 360 * state.days / b.P) * DEG;
+			return { b, q: proj(b.R * Math.cos(th), b.R * Math.sin(th), b.z) };
+		});
+		return rocks.sort((u, v) => v.q.depth - u.q.depth);
+	}
+	function drawRock({ b, q }) {
+		const d = b.s * Math.max(0.7, q.k);    // diameter in pixels
+		ctx.fillStyle = `rgba(${BELT_COLOR},${b.o})`;
+		ctx.beginPath(); ctx.arc(q.x, q.y, d / 2, 0, TAU); ctx.fill();
+	}
+
+	// The Sun's data plus its screen position/radius (sx, sy, sr), which drawSun fills in for hover/click hit-testing
+	const SUN = { ...SOLAR_DATA.sun, sx: -1e9, sy: -1e9, sr: 0 };
+
+	// Corona streamers (SOLAR_DATA.sun.streamers): rays pointing out from the Sun in 3D, so they turn with the view like the planets.
+	// Each ray has a direction (a unit vector, spread evenly over the sphere), a length and a base width. Every frame its base
+	// (on the Sun's surface) and tip are projected to the screen and one shared soft petal image is stretched between them:
+	// rays across the line of sight show their full length, rays toward or away from the viewer shrink and hide behind the disc.
+	// Animation (simulated time, capped at maxSpeed days/s): each ray lives for a few seconds, fading in while stretching outward, then
+	// fading away, and comes back somewhere new; the whole corona drifts slowly around the Sun's axis.
+	const ST = SUN.streamers;
+	// Repeatable random number in [0, 1) for ray i, life cycle c and property k
+	const hash01 = (i, c, k) => {
+		let h = Math.imul(i + 1, 0x9e3779b1) ^ Math.imul(c + 7, 0x85ebca77) ^ Math.imul(k + 13, 0xc2b2ae3d);
+		h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39); h ^= h >>> 15;
+		return (h >>> 0) / 4294967296;
+	};
+	const corona = ST ? (() => {
+		const seed = ST.seed || 0;
+		// Each ray's own life length and starting point in its cycle, so they don't all change together
+		const rays = Array.from({ length: ST.count }, (_, i) => ({ i: i + seed * 1000, life: lerp(ST.life[0], ST.life[1], hash01(i + seed * 1000, -1, 0)),
+			off: hash01(i + seed * 1000, -1, 1) }));
+		return { rays, img: null, col: null };
+	})() : null;
+
+	// The petal image for color col ('r,g,b'): base at the left edge (full height), tapering to a point at the right,
+	// brightest along its middle. Rebuilt only when the corona's color changes (e.g. the site's theme switches).
+	function buildPetal(col) {
+		const SW = 256, SH = 128, img = document.createElement('canvas');
+		img.width = SW; img.height = SH;
+		const g = img.getContext('2d');
+		g.globalCompositeOperation = 'lighter';
+		if ('filter' in g) g.filter = 'blur(3px)';    // extra softening where supported
+		for (const k of [1, 0.7, 0.45, 0.22]) {
+			const gr = g.createLinearGradient(0, 0, SW, 0);
+			gr.addColorStop(0, `rgba(${col},0.25)`); gr.addColorStop(0.3, `rgba(${col},0.11)`); gr.addColorStop(1, `rgba(${col},0)`);
+			g.fillStyle = gr;
+			const h = SH / 2 * 0.92 * k;
+			g.beginPath();
+			g.moveTo(0, SH / 2 - h);
+			g.quadraticCurveTo(SW * 0.5, SH / 2 - h * 0.55, SW, SH / 2);
+			g.quadraticCurveTo(SW * 0.5, SH / 2 + h * 0.55, 0, SH / 2 + h);
+			g.closePath(); g.fill();
+		}
+		return img;
+	}
+
+	// Any CSS color string -> 'r,g,b' (null if it can't be read), using a scratch canvas to parse it
+	const colorProbe = document.createElement('canvas').getContext('2d');
+	function cssRGB(str) {
+		if (!str) return null;
+		colorProbe.fillStyle = '#000'; colorProbe.fillStyle = str;
+		const v = colorProbe.fillStyle;
+		if (v[0] === '#') return [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16)).join(',');
+		const m = v.match(/[\d.]+/g);
+		return m ? m.slice(0, 3).join(',') : null;
+	}
+
+	// The corona's current color: the CSS variable colorVar if the page defines it, else color. Called once per frame.
+	function updateCoronaColor(css) {
+		if (!corona) return;
+		const col = (ST.colorVar && cssRGB(css.getPropertyValue(ST.colorVar).trim())) || ST.color.join(',');
+		if (col !== corona.col) { corona.col = col; corona.img = buildPetal(col); }
+	}
+
+	// Draw the corona (streamers and the bright ring at the limb) around the Sun at screen (X, Y) with radius r pixels.
+	// t = the corona's clock in simulated days (state.coronaDays): it follows the speed slider and stops when paused.
+	function drawCorona(X, Y, r, t, hl) {
+		if (!corona) return;
+		const col = corona.col, base = hl ? ST.hoverOpacity : ST.opacity, blend = ST.blend || 'lighter';
+		ctx.save();
+		ctx.globalCompositeOperation = blend;
+		for (const ray of corona.rays) {
+			const u = t / ray.life + ray.off, c = Math.floor(u), f = u - c;    // life cycle number and progress through it (0-1)
+			const H = k => hash01(ray.i, c, k);
+			// This life's ray: a direction spread evenly over the whole sphere (poles included), or, if spread is set,
+			// latitudes clustered at the equator (sum of three randoms ~ bell curve)
+			const lat = ST.spread ? (H(0) + H(1) + H(2) - 1.5) * 1.6 * ST.spread * DEG : Math.asin(2 * H(0) - 1);
+			const lon = H(3) * TAU + ST.drift * t + ST.sway * Math.sin(t * ST.swayRate + H(4) * TAU);
+			const L = lerp(ST.length[0], ST.length[1], H(5) ** 1.5), w = lerp(ST.width[0], ST.width[1], H(6));
+			const env = Math.sin(Math.PI * f) ** 1.5;    // fade in, then out
+			const grow = 1 - ST.grow * (1 - smooth(0, 0.6, f));    // stretches outward as it appears
+			const cl = Math.cos(lat), n = [cl * Math.cos(lon), cl * Math.sin(lon), Math.sin(lat)];
+			const dx = dot3(n, RW), dy = -dot3(n, UW), sn = Math.hypot(dx, dy);    // screen direction; sn = 1 across the view, 0 along it
+			const r0 = r * sn, r1 = r * (1 + (L - 1) * grow) * sn;    // projected base (on the surface) and tip
+			if (r1 < r * 1.02 || env < 0.01) continue;    // tip hidden behind the disc, or faded out
+			ctx.globalAlpha = Math.min(1, base * 2.2 * (0.5 + 0.5 * H(7)) * env
+				* (1 - ST.shimmer * (0.5 + 0.5 * Math.sin(t * ST.shimmerRate + H(8) * TAU))));
+			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+			ctx.translate(X, Y); ctx.rotate(Math.atan2(dy, dx));
+			const hw = r * w;    // half-width at the base
+			ctx.drawImage(corona.img, r0, -hw, r1 - r0, 2 * hw);
+		}
+		ctx.restore();
+		// Bright inner corona hugging the limb (the same from every direction)
+		const R = ST.ring, gr = ctx.createRadialGradient(X, Y, r * 0.97, X, Y, r * (1 + R.width));
+		gr.addColorStop(0, `rgba(${col},${R.opacity})`); gr.addColorStop(0.35, `rgba(${col},${R.opacity * 0.3})`); gr.addColorStop(1, `rgba(${col},0)`);
+		ctx.save(); ctx.globalCompositeOperation = blend;
+		ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(X, Y, r * (1 + R.width), 0, TAU); ctx.fill();
+		ctx.restore();
+	}
+
+	// Sun: a pulsing outer glow (bigger and brighter on hover), corona streamers, the gradient-filled disc, hover outline and label
+	function drawSun(t) {
+		const q = proj(0, 0, 0);
+		const r = SUN.r * q.k;
+		const hl = state.hover === SUN;
+		SUN.sx = q.x; SUN.sy = q.y; SUN.sr = r;
+		const C = SUN.corona;
+		const pulse = (1 + C.pulse * Math.sin(t * C.pulseRate)) * (hl ? C.hoverScale : 1);
+		let g = ctx.createRadialGradient(q.x, q.y, r * 0.5, q.x, q.y, r * C.radius * pulse);
+		C.stops.forEach(([at, color], i) => g.addColorStop(at, hl && i === 0 ? C.hoverInner : color));
+		ctx.fillStyle = g; ctx.beginPath(); ctx.arc(q.x, q.y, r * C.radius * pulse, 0, TAU); ctx.fill();
+		drawCorona(q.x, q.y, r, state.coronaDays, hl);
+		g = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, r);
+		for (const [at, color] of SUN.disc) g.addColorStop(at, color);
+		ctx.fillStyle = g; ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, TAU); ctx.fill();
+		drawSunspots(q.x, q.y, r);
+
+		// Same hover outline as the planets: solid, just outside the disk
+		if (hl) {
+			const ow = HL.outlineWidth;
+			ctx.strokeStyle = hexA(SUN.glow, 1); ctx.lineWidth = ow;
+			ctx.beginPath(); ctx.arc(q.x, q.y, r + ow / 2, 0, TAU); ctx.stroke();
+		}
+		if (state.labels || hl) label(SUN.label || SUN.name, q.x, q.y + r + LABEL.sunGap, labelColors[LABEL.sunColor] || labelColors.hover, hl, SUN);
+	}
+
+	// Sunspots (SOLAR_DATA.sun.spots): points on the Sun's sphere, turning about its axis (world z) once every rotationDays.
+	// Each visible spot is drawn as a dark penumbra with a darker umbra, squashed toward the edge of the disc (foreshortening)
+	// and faded near the limb. (X, Y) = screen centre of the Sun, r = its radius in pixels.
+	function drawSunspots(X, Y, r) {
+		const spots = SUN.spots || [];
+		if (!spots.length) return;
+		const turn = state.days / (SUN.rotationDays || 25.4) * TAU, SL = SUN.spotLook;
+		ctx.save();
+		ctx.beginPath(); ctx.arc(X, Y, r, 0, TAU); ctx.clip();
+		spots.forEach((s, i) => {
+			const life = spotLife(s, i);
+			if (life.size <= 0.01) return;
+			const lat = (s.lat + life.dLat) * DEG, lon = (s.lon + life.dLon) * DEG + turn;
+			const n = [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)];
+			const mu = dot3(n, TW);    // 1 = facing the viewer, 0 = on the edge, < 0 = far side
+			if (mu <= 0.02) return;
+			const x = X + dot3(n, RW) * r, y = Y - dot3(n, UW) * r;
+			const a = s.size * life.size * r, ang = Math.atan2(y - Y, x - X), fade = Math.min(1, mu * 3), u = a * SL.umbraSize;
+			ctx.fillStyle = `rgba(${SL.penumbra.join(',')},${SL.penumbraOpacity * fade})`;
+			ctx.beginPath(); ctx.ellipse(x, y, a * mu, a, ang, 0, TAU); ctx.fill();
+			ctx.fillStyle = `rgba(${SL.umbra.join(',')},${SL.umbraOpacity * fade})`;
+			ctx.beginPath(); ctx.ellipse(x, y, u * mu, u, ang, 0, TAU); ctx.fill();
+		});
+		ctx.restore();
+	}
+
+	// Where a sunspot is in its life cycle (SOLAR_DATA.sun.spotLife), on the capped spin clock (state.spinDays).
+	// Returns size = 0-1 multiplier on the spot's size, and dLon / dLat = how far (degrees) its group has wandered
+	// this cycle. Every random choice comes from hash3(group, cycle number, ...), so it's repeatable, and spots in
+	// the same group share their cycle length, timing and wander.
+	function spotLife(s, i) {
+		const L = SUN.spotLife;
+		if (!L) return { size: 1, dLon: 0, dLat: 0 };
+		const g = s.group ?? i + 1000;
+		const len = L.life[0] + (L.life[1] - L.life[0]) * hash3(g, 0, 91);
+		const tt = state.spinDays + hash3(g, 0, 92) * len, cycle = Math.floor(tt / len), f = tt / len - cycle;
+		// Visible part of the cycle (0-1), shifted a little for each member so a group doesn't pop in all at once
+		const member = spotMember(s, i, g);
+		const v = (f / (1 - L.rest)) - member * L.stagger;
+		const size = v <= 0 || v >= 1 ? 0 : smooth(0, L.grow, v) * (1 - smooth(1 - L.fade, 1, v));
+		const W = L.wander || { lon: 0, lat: 0 };
+		return { size, dLon: (hash3(g, cycle, 93) - 0.5) * 2 * W.lon, dLat: (hash3(g, cycle, 94) - 0.5) * 2 * W.lat };
+	}
+
+	// Position of a spot within its group (0 for the first listed, 1 for the second...), used to stagger their start
+	function spotMember(s, i, g) {
+		let k = 0;
+		for (let j = 0; j < i; j++) if ((SUN.spots[j].group ?? j + 1000) === g) k++;
+		return k;
+	}
+
+	// Small 3D vector helpers
+	const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+	const norm3 = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+	// ----- Rings: smooth radial profile (lookup table), rendered per pixel -----
+	// Ring radii are measured in planet radii (rho). Each style's profile (SOLAR_DATA.rings, see data.js) is pre-computed
+	// into a lookup table over rho = RING_MIN to RING_MAX so the per-pixel renderers can read opacity and color cheaply.
+	const RING_STYLES = SOLAR_DATA.rings;
+	const RING_LUT_N = 1024, RING_MIN = 1.0;
+	const RING_MAX = Math.max(...Object.values(RING_STYLES).map(r => r.extent)) + 0.1;
+
+	// 1 between radii a and b with soft edges of width w, 0 outside
+	const band = (rho, a, b, w) => smooth(a - w, a + w, rho) * (1 - smooth(b - w, b + w, rho));
+
+	// Opacity and color at radius rho for ring style r: sum of the bands, minus the gaps, with the color blended outward
+	function ringProfile(r, rho) {
+		let op = 0;
+		for (const b of r.bands) op += band(rho, b.inner, b.outer, b.edge) * (b.opacity + (b.ripple || 0) * Math.sin(rho * (b.rippleFreq || 0)));
+		for (const g of r.gaps) op *= 1 - g.depth * Math.exp(-(((rho - g.at) / g.width) ** 2));
+		let c = r.color;
+		for (const cs of r.colorShifts) c = mix3(c, cs.color, smooth(cs.from, cs.to, rho));
+		return [op, c];
+	}
+
+	// RING_EXT = how far each ring system extends, in planet radii (sets the size of the offscreen ring canvas)
+	const RING_LUT = {}, RING_EXT = {};
+	for (const [kind, r] of Object.entries(RING_STYLES)) {
+		RING_EXT[kind] = r.extent;
+		// Overall opacity multiplier from data.js (ringOpacity on the planet with this ring style; defaults to 1)
+		const scale = PLANETS.find(p => p.rings === kind)?.ringOpacity ?? 1;
+		const lut = new Float32Array(RING_LUT_N * 4);
+		for (let i = 0; i < RING_LUT_N; i++) {
+			const [op, c] = ringProfile(r, RING_MIN + (RING_MAX - RING_MIN) * i / (RING_LUT_N - 1));
+			lut[i * 4] = op * scale; lut[i * 4 + 1] = c[0]; lut[i * 4 + 2] = c[1]; lut[i * 4 + 3] = c[2];
+		}
+		RING_LUT[kind] = lut;
+	}
+
+	// Index of the [opacity, r, g, b] entry for radius rho
+	const lutIndex = rho => Math.round((rho - RING_MIN) / (RING_MAX - RING_MIN) * (RING_LUT_N - 1)) * 4;
+
+	// Ring opacity at radius rho; also used to cast the rings' shadow onto the planet
+	function ringOpacity(kind, rho) {
+		return rho <= RING_MIN || rho >= RING_MAX ? 0 : RING_LUT[kind][lutIndex(rho)];
+	}
+
+	// Each pixel's view ray is intersected with the ring plane. The hit point gives the ring radius (opacity, color),
+	// which side of the planet it is on (drawn behind or in front), and an exact soft-edged test against the planet's shadow.
+	// Renders into two offscreen canvases: p.rb (ring behind the planet) and p.rf (in front).
+	// rp = planet radius in pixels, L = unit vector toward the Sun. Returns the ring extent in planet radii.
+	function renderRings(p, rp, L) {
+		const kind = p.rings, lut = RING_LUT[kind], ext = RING_EXT[kind];
+		const n = Math.max(8, Math.min(RENDER.maxRingTexture, Math.ceil(2 * rp * ext * dpr) + 2));
+		if (!p.rb || p.rb.cv.width !== n) {
+			const mk = () => { const cv = document.createElement('canvas'); cv.width = cv.height = n; const g = cv.getContext('2d'); return { cv, g, img: g.createImageData(n, n) }; };
+			p.rb = mk(); p.rf = mk();
+		}
+		const db = p.rb.img.data, df = p.rf.img.data;
+		db.fill(0); df.fill(0);
+
+		// Ring plane normal = the planet's spin axis (tilted about the world x axis)
+		const ct = Math.cos(p.sh.tilt), st = Math.sin(p.sh.tilt), Nr = [0, -st, ct];
+		const rn = dot3(RW, Nr), un = dot3(UW, Nr), tn = dot3(TW, Nr);
+
+		// Skip when the rings are seen exactly edge-on (they'd be invisible anyway)
+		if (Math.abs(tn) > 0.004) {
+
+			// Are we looking at the sunlit face of the rings? The unlit face is much darker.
+			const lit = dot3(L, Nr), sunlit = lit * tn > 0, sunAng = Math.min(1, Math.abs(lit) * RING_LIGHT.sunAngleGain);
+			const { sunlitMin, unlit, unlitThin, shadow, shadowSoftness } = RING_LIGHT;
+			const Lx = L[0], Ly = L[1], Lz = L[2], px = 2 * ext / n;
+			for (let j = 0; j < n; j++) {
+				const sy = -ext + (j + 0.5) * px;
+				for (let i = 0; i < n; i++) {
+					const sx = -ext + (i + 0.5) * px;
+
+					// Where this pixel's view ray crosses the ring plane (s > 0 means the point is nearer the viewer than the planet's centre)
+					const s = -(sx * rn - sy * un) / tn;
+					const Px = sx * RW[0] - sy * UW[0] + s * TW[0];
+					const Py = sx * RW[1] - sy * UW[1] + s * TW[1];
+					const Pz = sx * RW[2] - sy * UW[2] + s * TW[2];
+					const rho = Math.sqrt(Px * Px + Py * Py + Pz * Pz);
+					if (rho <= RING_MIN || rho >= RING_MAX) continue;
+					const li = lutIndex(rho), op = lut[li];
+					if (op < 0.005) continue;
+					const bright = sunlit ? sunlitMin + (1 - sunlitMin) * sunAng : unlit + unlitThin * (1 - op);
+
+					// Planet's shadow: points on the night side whose distance from the Sun-planet axis is under one radius, with a soft edge
+					const sd = Px * Lx + Py * Ly + Pz * Lz;
+					const shade = sd < 0 ? smooth(1 + shadowSoftness, 1 - shadowSoftness, Math.sqrt(Math.max(0, rho * rho - sd * sd))) : 0;
+					const k = bright * (1 - shadow * shade) * 255;
+					const d = s > 0 ? df : db, o = (j * n + i) * 4;
+					d[o] = lut[li + 1] * k; d[o + 1] = lut[li + 2] * k; d[o + 2] = lut[li + 3] * k; d[o + 3] = op * 255;
+				}
+			}
+		}
+		p.rb.g.putImageData(p.rb.img, 0, 0);
+		p.rf.g.putImageData(p.rf.img, 0, 0);
+		return ext;
+	}
+
+	// ----- Per-pixel sphere renderer -----
+	// For each pixel: reconstruct the surface normal, rotate it into the planet's tilted, spinning frame to
+	// sample its map, then light it from the Sun's true direction.
+	// b = body (planet or moon), (X, Y) = screen centre, rp = radius in pixels, L = unit vector toward the Sun,
+	// spin = rotation angle, t = time in seconds (drifts Earth's clouds).
+	function renderBody(b, X, Y, rp, L, spin, t) {
+		const sh = b.sh, atmo = sh.atmo, aK = sh.atmoK, limb = sh.limb, E = atmo ? LIGHT.atmosphereExtent : 1.0; // how far the atmosphere glow extends past the edge (in planet radii)
+		const { gamma, ambient, ringShadow, rimPower, rimDaySide, haloPower, haloDaySide, haloStrength } = LIGHT;
+		const { cloudColor: CC, glint, glintSharpness, glintColor: GC, lightsColor: LC, lightsDusk, lightsUnderCloud } = EARTH_FX;
+
+		// Offscreen canvas size in device pixels, capped at render.maxBodyTexture so close zooms stay fast (it's scaled up when drawn)
+		const n = Math.max(6, Math.min(RENDER.maxBodyTexture, Math.ceil(2 * rp * E * dpr) + 2));
+		if (!b.cv || b.cv.width !== n) {
+			b.cv = document.createElement('canvas'); b.cv.width = b.cv.height = n;
+			b.g = b.cv.getContext('2d'); b.img = b.g.createImageData(n, n);
+		}
+		const d = b.img.data, px = 2 * E / n;
+		const Lx = L[0], Ly = L[1], Lz = L[2];
+		const ct = Math.cos(sh.tilt), st = Math.sin(sh.tilt);
+
+		// Half-way vector between the Sun and the viewer, for the sun glint on Earth's oceans
+		const Hv = norm3([Lx + TW[0], Ly + TW[1], Lz + TW[2]]);
+		const RL = dot3(RW, L), UL = dot3(UW, L);
+		const alb = b.alb, ex = b.ex, rk = b.rings;
+
+		// Ring plane normal, for casting the ring shadow onto the planet
+		const Nr = [0, -st, ct], LN = dot3(L, Nr);
+		const cloudSpin = spin * EARTH_FX.cloudSpeed + (t || 0) * EARTH_FX.cloudDrift; // Earth's clouds drift slightly faster than the ground
+		let o = 0;
+		for (let j = 0; j < n; j++) {
+			const sy = -E + (j + 0.5) * px;
+			for (let i = 0; i < n; i++, o += 4) {
+				const sx = -E + (i + 0.5) * px, rr = Math.sqrt(sx * sx + sy * sy);
+				let R = 0, G = 0, B = 0;
+
+				// Pixel coverage of the disc (anti-aliases the edge)
+				const ab = clamp((1 - rr) / px + 0.5, 0, 1);
+				if (ab > 0) {
+					const k = rr > 0.999 ? 0.999 / rr : 1, ux = sx * k, uy = sy * k;
+
+					// Surface normal (nx, ny, nz) in world space; mu = how directly the surface faces the viewer (1 at centre, 0 at the edge)
+					const mu = Math.sqrt(Math.max(0, 1 - ux * ux - uy * uy));
+					const nx = ux * RW[0] - uy * UW[0] + mu * TW[0];
+					const ny = ux * RW[1] - uy * UW[1] + mu * TW[1];
+					const nz = ux * RW[2] - uy * UW[2] + mu * TW[2];
+					const nl = nx * Lx + ny * Ly + nz * Lz;
+
+					// Rotate the normal into the planet's own frame (undo the axial tilt), then subtract the spin to get map coordinates
+					const by = ny * ct + nz * st, bz = -ny * st + nz * ct;
+					const lonA = Math.atan2(by, nx), lat = Math.asin(clamp(bz, -1, 1));
+					let u = (lonA - spin) / TAU; u -= Math.floor(u);
+					const tj = clamp(((0.5 - lat / Math.PI) * MH) | 0, 0, MH - 1);
+					const idx = (tj * MW + Math.min(MW - 1, (u * MW) | 0)) * 3;
+					let ar = alb[idx], ag = alb[idx + 1], abl = alb[idx + 2];
+
+					// Diffuse sunlight; if the ring plane lies between this point and the Sun, dim it by the ring's opacity there
+					let diff = Math.max(0, nl);
+					if (rk && diff > 0 && LN !== 0) {
+						const tt = -(nx * Nr[0] + ny * Nr[1] + nz * Nr[2]) / LN;
+						if (tt > 0) {
+							const hx = nx + tt * Lx, hy = ny + tt * Ly, hz = nz + tt * Lz;
+							diff *= 1 - ringShadow * ringOpacity(rk, Math.sqrt(hx * hx + hy * hy + hz * hz));
+						}
+					}
+
+					// Brightness: lighting with gamma correction (softer day/night line), limb darkening toward the edge, tiny ambient term
+					const lum = Math.pow(diff, gamma) * (1 - limb * (1 - mu)) + ambient;
+					let sr = 0, sg = 0, sb = 0;
+
+					// Earth only: blend in clouds, add the ocean sun glint and city lights on the night side
+					if (ex) {
+						let uc = (lonA - cloudSpin) / TAU; uc -= Math.floor(uc);
+						const cl = ex[(tj * MW + Math.min(MW - 1, (uc * MW) | 0)) * 3 + 2];
+						ar += (CC[0] - ar) * cl; ag += (CC[1] - ag) * cl; abl += (CC[2] - abl) * cl;
+						const spec = ex[idx], lights = ex[idx + 1];
+						if (spec > 0 && nl > 0) {
+							const nh = nx * Hv[0] + ny * Hv[1] + nz * Hv[2];
+							if (nh > 0) { const s = Math.pow(nh, glintSharpness) * glint * spec * (1 - cl); sr += s * GC[0]; sg += s * GC[1]; sb += s * GC[2]; }
+						}
+						if (lights > 0) { const nt = smooth(lightsDusk[0], lightsDusk[1], nl) * lights * (1 - cl * lightsUnderCloud); sr += nt * LC[0]; sg += nt * LC[1]; sb += nt * LC[2]; }
+					}
+					R = ar * lum + sr; G = ag * lum + sg; B = abl * lum + sb;
+
+					// Atmosphere: coloured scattering that brightens near the edge on the day side
+					if (atmo) {
+						const rim = Math.pow(1 - mu, rimPower) * aK * clamp(nl + rimDaySide, 0, 1);
+						R += atmo[0] * rim; G += atmo[1] * rim; B += atmo[2] * rim;
+					}
+				}
+
+				// Final alpha; outside the disc only the atmosphere halo can contribute
+				let A = ab;
+				if (atmo && rr > 1 - px && rr < E) {
+
+					// Thin scattering halo just past the limb, brightest on the day side
+					const hk = clamp((E - rr) / (E - 1), 0, 1);
+					const ha = Math.pow(hk, haloPower) * aK * clamp((sx * RL - sy * UL) / rr + haloDaySide, 0, 1) * haloStrength;
+					A = ab + ha * (1 - ab);
+					if (A > 0) {
+						const w = ha * (1 - ab);
+						R = (R * ab + atmo[0] * w) / A; G = (G * ab + atmo[1] * w) / A; B = (B * ab + atmo[2] * w) / A;
+					}
+				}
+				d[o] = R * 255; d[o + 1] = G * 255; d[o + 2] = B * 255; d[o + 3] = A * 255;
+			}
+		}
+		b.g.putImageData(b.img, 0, 0);
+		ctx.drawImage(b.cv, X - E * rp, Y - E * rp, 2 * E * rp, 2 * E * rp);
+	}
+
+	// Spin angle for planet p (L = unit vector toward the Sun). Normally it turns steadily; with shading.faceSunLon it's turned so
+	// that surface longitude points at the Sun (the Sun's longitude in the planet's tilted frame, minus the chosen longitude).
+	function planetSpin(p, L) {
+		const sh = p.sh;
+		if (sh.faceSunLon == null) return state.spinDays * sh.spin;
+		const by = L[1] * Math.cos(sh.tilt) + L[2] * Math.sin(sh.tilt);
+		return Math.atan2(by, L[0]) - sh.faceSunLon * DEG;
+	}
+
+	// Draw order for one planet: rings behind, soft halo, the shaded sphere, hover outline, rings in front.
+	// Also records the planet's screen position/radius (sx, sy, sr) for hit-testing.
+	function drawPlanet(p, t) {
+		const q = p.q, r = p.r * q.k;
+		p.sx = q.x; p.sy = q.y; p.sr = Math.max(r, HL.minHitRadius);
+		const L = norm3([-p.x, -p.y, -p.z]);
+		const rext = p.rings ? renderRings(p, r, L) : 0;
+		if (rext) ctx.drawImage(p.rb.cv, q.x - rext * r, q.y - rext * r, 2 * rext * r, 2 * rext * r);
+
+		// Soft glow so small planets stay findable; stronger when hovered
+		const hl = state.hover === p;
+		const hr = r * (hl ? HL.hoverHalo : HL.halo);
+		const halo = ctx.createRadialGradient(q.x, q.y, r * 0.9, q.x, q.y, hr);
+		halo.addColorStop(0, hexA(p.glow, hl ? HL.hoverHaloOpacity : HL.haloOpacity)); halo.addColorStop(1, hexA(p.glow, 0));
+		ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(q.x, q.y, hr, 0, TAU); ctx.fill();
+		renderBody(p, q.x, q.y, r, L, planetSpin(p, L), state.spinDays);
+
+		// Outline appears only while the mouse is over the planet; drawn just outside the disk so it doesn't cover the surface
+		if (state.hover === p) {
+			const ow = HL.outlineWidth;
+			ctx.strokeStyle = hexA(p.glow, 1); ctx.lineWidth = ow;
+			ctx.beginPath(); ctx.arc(q.x, q.y, r + ow / 2, 0, TAU); ctx.stroke();
+		}
+		if (rext) ctx.drawImage(p.rf.cv, q.x - rext * r, q.y - rext * r, 2 * rext * r, 2 * rext * r);
+	}
+
+	// Where moon m is: its angle th around the planet and world position P. It circles at a fixed stylized distance, in the
+	// orbital plane or (equatorial) in the planet's equator plane, which is tilted about the world x axis like the rings.
+	function moonAt(m) {
+		const days = m.realSpeed ? state.days : state.moonDays;    // realSpeed moons keep true time; others use the capped moon clock
+		const th = m.phase * DEG + (days / m.orbitDays) * TAU, R = m.distance, p = m.parent;
+		const tilt = m.equatorial ? p.sh.tilt : 0, c = R * Math.cos(th), s = R * Math.sin(th);
+		return { th, P: [p.x + c, p.y + s * Math.cos(tilt), p.z + s * Math.sin(tilt)] };
+	}
+
+	function drawMoon(m, t) {
+		const { th, P } = moonAt(m), q = proj(...P);
+
+		// Tidally locked: the same face always points at its planet
+		renderBody(m, q.x, q.y, Math.max(m.minPixels, m.r * q.k), norm3([-P[0], -P[1], -P[2]]), th + Math.PI, t);
+	}
+
+	// Text label with a dark outline so it stays readable over anything
+	// body = the Sun or planet the label belongs to; its on-screen box is saved as body.lb so the label can be clicked
+	function label(text, x, y, color, strong, body) {
+		ctx.font = `${LABEL.weight} ${labelSize}px ${labelFamily}`;    // same font and size as the control buttons (labels.matchControls); hovering changes only the color
+		ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+		ctx.fillStyle = color; ctx.fillText(text, x, y);
+		if (body) {
+			const w = ctx.measureText(text).width;
+			body.lb = { x0: x - w / 2 - LABEL.hitPadX, x1: x + w / 2 + LABEL.hitPadX, y0: y - LABEL.hitPadY, y1: y + LABEL.hitPadY };
+		}
+	}
+
+	// '#rrggbb' + alpha -> 'rgba(...)' string
+	function hexA(hex, a) {
+		const n = parseInt(hex.slice(1), 16);
+		return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
+	}
+
+	// Draw one complete frame. t = real time in seconds (drives twinkle, pulse and spin).
+	function render(t) {
+		camera();
+		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+		// Label boxes are re-recorded as labels are drawn this frame (hidden labels can't be clicked)
+		for (const b of [...PLANETS, SUN]) b.lb = null;
+		ctx.clearRect(0, 0, W, H);    // transparent, so the page's background color (set in CSS) shows through
+		const css = getComputedStyle(stage);
+		labelColors.normal = css.getPropertyValue(LABEL.colorVar).trim() || labelColors.normal;
+		labelColors.hover = css.getPropertyValue(LABEL.hoverColorVar).trim() || labelColors.hover;
+		updateCoronaColor(css);
+		if (sizeRef && LABEL.matchControls) {
+			const bs = getComputedStyle(sizeRef);
+			labelSize = parseFloat(bs.fontSize) || labelSize;
+			labelFamily = bs.fontFamily || labelFamily;
+		}
+		drawStars(t);
+
+		for (const p of PLANETS) {
+			p.theta = angleAt(p, state.days);
+			[p.x, p.y, p.z] = orbitPos(p, p.theta);
+			p.q = proj(p.x, p.y, p.z);
+		}
+		PLANETS.forEach(drawOrbit);
+		drawCometTrack();
+
+		// Sun, planets, moons and asteroid belt rocks are drawn far-to-near so nearer things correctly overlap farther ones
+		const bodies = [{ depth: proj(0, 0, 0).depth, draw: () => drawSun(t) }];
+		for (const p of PLANETS) bodies.push({ depth: p.q.depth, draw: () => drawPlanet(p, t) });
+		for (const m of MOONS) bodies.push({ depth: proj(...moonAt(m).P).depth, draw: () => drawMoon(m, t) });
+		const cb = cometBody();
+		if (cb) bodies.push(cb);
+		const rocks = beltRocks();
+		let ri = 0;
+		for (const body of bodies.sort((a, b) => b.depth - a.depth)) {
+			while (ri < rocks.length && rocks[ri].q.depth > body.depth) drawRock(rocks[ri++]);
+			body.draw();
+		}
+		while (ri < rocks.length) drawRock(rocks[ri++]);
+
+		// Labels go on top of everything; the hovered planet's label shows even when labels are switched off
+		if (state.labels || state.hover) {
+			for (const p of PLANETS) {
+				const hl = state.hover === p;
+				if (!state.labels && !hl) continue;
+				const extra = p.rings ? p.r * p.q.k * (RING_STYLES[p.rings].labelClearance || 0) : 0;
+				label(p.label || p.name, p.q.x, p.q.y + p.r * p.q.k + LABEL.gap + extra, hl ? labelColors.hover : labelColors.normal, hl, p);
+			}
+		}
+	}
+
+	// ----- Comet -----
+	// An occasional long-period comet (settings in SOLAR_DATA.comet). Its clock runs in simulated days, so it follows the speed slider.
+	// Each pass is the stretch of a real Kepler orbit (AU, days) inside visibleAU, centred on perihelion, in a random direction;
+	// distances are drawn on the planets' stylized scale. Like a real comet it crawls when far out and races past the Sun.
+	const COMET = SOLAR_DATA.comet;
+	const comet = (() => {
+		if (!COMET) return null;
+		const e = COMET.eccentricity, a = COMET.perihelionAU / (1 - e);    // semi-major axis, AU
+		const n = TAU / (Math.pow(a, 1.5) * 365.256);    // mean motion, radians per day (Kepler's third law)
+		const Ecut = Math.acos(clamp((1 - COMET.visibleAU / a) / e, -1, 1));
+		const halfDays = (Ecut - e * Math.sin(Ecut)) / n;    // days from visibleAU in to perihelion
+		return { e, a, n, Ecut, halfDays, timeScale: COMET.timeScale || 1, clock: 0, next: COMET.firstDelay, pass: null, color: COMET.color.join(',') };
+	})();
+
+	function updateComet(days) {
+		if (!comet) return;
+		comet.clock += days;
+		if (comet.pass && (comet.clock - comet.pass.t0) * comet.timeScale > 2 * comet.halfDays) {
+			comet.pass = null;
+			comet.next = comet.clock + COMET.minGap + Math.random() * (COMET.maxGap - COMET.minGap);
+		}
+		if (!comet.pass && comet.clock >= comet.next) {
+			comet.pass = {
+				t0: comet.clock, dir: Math.random() < 0.5 ? 1 : -1,
+				w: Math.random() * TAU, node: Math.random() * TAU,
+				inc: (Math.random() * 2 - 1) * COMET.maxInclination * DEG,
+			};
+		}
+	}
+
+	// Comet at tp days from perihelion (negative = arriving): returns its scene position P and its real distance from the Sun rAU
+	function cometAt(tp) {
+		const { e, a, n } = comet, ps = comet.pass;
+		const M = n * tp * ps.dir;
+
+		// Solve Kepler's equation M = E - e sin E (Newton's method; the cube-root start handles e close to 1)
+		let E = Math.abs(M) < 1 ? Math.sign(M) * Math.cbrt(6 * Math.abs(M)) : M;
+		for (let i = 0; i < 50; i++) {
+			const dE = (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+			E -= dE;
+			if (Math.abs(dE) < 1e-12) break;
+		}
+		return cometAtE(E);
+	}
+
+	// Comet at eccentric anomaly E on the current pass's orbit: scene position P and real distance rAU
+	function cometAtE(E) {
+		const { e, a } = comet;
+		return cometAtNu(2 * Math.atan2(Math.sqrt(1 + e) * Math.sin(E / 2), Math.sqrt(1 - e) * Math.cos(E / 2)));
+	}
+
+	// Comet at true anomaly nu (its angle around the Sun, measured from perihelion) on the current pass's orbit
+	function cometAtNu(nu) {
+		const { e, a } = comet, ps = comet.pass;
+		const rAU = a * (1 - e * e) / (1 + e * Math.cos(nu));
+		const r = auToSceneSmooth(rAU);
+
+		// In its own orbital plane, then tilted by the inclination and turned by the node
+		const x = r * Math.cos(nu + ps.w), y0 = r * Math.sin(nu + ps.w);
+		const y = y0 * Math.cos(ps.inc), z = y0 * Math.sin(ps.inc);
+		return { P: [x * Math.cos(ps.node) - y * Math.sin(ps.node), x * Math.sin(ps.node) + y * Math.cos(ps.node), z], rAU };
+	}
+
+	// The comet's track: a faint line along its whole visible path, drawn with the planets' orbits. The line fades toward its far
+	// ends, and the whole track fades in and out around the comet's closest approach to the Sun. Points are worked out once per pass, spaced evenly by
+	// angle around the Sun (so the tight hairpin at perihelion is as smooth as the rest), and projected each frame.
+	function drawCometTrack() {
+		if (!comet || !comet.pass || COMET.showTrack === false || !COMET.trackOpacity) return;
+		const ps = comet.pass;
+		if (!ps.track) {
+			const { e, Ecut } = comet, N = 400;
+			const nuCut = 2 * Math.atan2(Math.sqrt(1 + e) * Math.sin(Ecut / 2), Math.sqrt(1 - e) * Math.cos(Ecut / 2));
+			ps.track = Array.from({ length: N + 1 }, (_, i) => cometAtNu((i / N * 2 - 1) * nuCut));
+		}
+		const tp = (comet.clock - ps.t0) * comet.timeScale - comet.halfDays;
+		// The track only shows around closest approach: it fades in as the comet comes within trackAU of the Sun and out as it leaves
+		const trackAU = COMET.trackAU || COMET.visibleAU;
+		const fade = clamp((trackAU - cometAt(tp).rAU) / (trackAU * COMET.fadeRange), 0, 1);
+		if (fade <= 0) return;
+		ctx.save();
+		ctx.lineWidth = 1; ctx.lineCap = 'round';    // round ends hide the joins between the separately-faded pieces
+		let prev = null;
+		for (const pt of ps.track) {
+			const q = proj(pt.P[0], pt.P[1], pt.P[2]);
+			if (prev) {
+				const along = clamp((COMET.visibleAU - (pt.rAU + prev.rAU) / 2) / (COMET.visibleAU * COMET.trackEndFade), 0, 1);
+				ctx.strokeStyle = `rgba(${comet.color},${COMET.trackOpacity * fade * along})`;
+				ctx.beginPath(); ctx.moveTo(prev.q.x, prev.q.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+			}
+			prev = { q, rAU: pt.rAU };
+		}
+		ctx.restore();
+	}
+
+	// Returns { depth, draw } for render()'s far-to-near list while a comet is passing, else null
+	function cometBody() {
+		if (!comet || !comet.pass) return null;
+		const tp = (comet.clock - comet.pass.t0) * comet.timeScale - comet.halfDays;    // orbit days from perihelion
+		const { P, rAU } = cometAt(tp), r = Math.hypot(P[0], P[1], P[2]) || 1;
+		const qh = proj(P[0], P[1], P[2]);
+		return { depth: qh.depth, draw: () => drawComet(P, r, rAU, tp, qh) };
+	}
+
+	// Ion tail: straight, pointing directly away from the Sun. Dust tail: broader and fainter, bending back along the path.
+	// Both grow as the comet nears the Sun. The head is a soft coma with a bright nucleus. It fades in and out with distance from the Sun.
+	// r = scene distance from the Sun, rAU = real distance, tp = days from perihelion.
+	function drawComet(P, r, rAU, tp, qh) {
+		const fade = clamp((COMET.visibleAU - rAU) / (COMET.visibleAU * COMET.fadeRange), 0, 1);
+		if (fade <= 0) return;
+		const away = [P[0] / r, P[1] / r, P[2] / r];
+		const L = Math.min(COMET.maxTail, COMET.tailScale / r);
+		const heat = clamp(L / COMET.maxTail, COMET.minHeat, 1);    // brighter close to the Sun
+		const { coma, ionTail: ion, dustTail: dt } = COMET;
+
+		// Direction of travel (from a moment earlier), for the dust tail's backward bend
+		const Pb = cometAt(tp - 1).P, back = norm3([Pb[0] - P[0], Pb[1] - P[1], Pb[2] - P[2]]);
+		const bend = dt.bend;
+		const dust = norm3([away[0] * (1 - bend) + back[0] * bend, away[1] * (1 - bend) + back[1] * bend, away[2] * (1 - bend) + back[2] * bend]);
+
+		const tail = (dir, len, w0, w1, rgb, alpha) => {
+			const qt = proj(P[0] + dir[0] * len, P[1] + dir[1] * len, P[2] + dir[2] * len);
+			const dx = qt.x - qh.x, dy = qt.y - qh.y, dl = Math.hypot(dx, dy);
+			if (dl < 1) return;
+			const nx = -dy / dl, ny = dx / dl;
+			const g = ctx.createLinearGradient(qh.x, qh.y, qt.x, qt.y);
+			g.addColorStop(0, `rgba(${rgb},${alpha})`); g.addColorStop(1, `rgba(${rgb},0)`);
+			ctx.fillStyle = g;
+			ctx.beginPath();
+			ctx.moveTo(qh.x + nx * w0, qh.y + ny * w0); ctx.lineTo(qt.x + nx * w1, qt.y + ny * w1);
+			ctx.lineTo(qt.x - nx * w1, qt.y - ny * w1); ctx.lineTo(qh.x - nx * w0, qh.y - ny * w0);
+			ctx.closePath(); ctx.fill();
+		};
+		const k = Math.max(COMET.minScale, qh.k);
+		tail(dust, L * dt.length, dt.width * k, dt.endWidth * k, dt.color.join(','), dt.opacity * heat * fade);
+		tail(away, L, ion.width * k, ion.endWidth * k, comet.color, ion.opacity * heat * fade);
+
+		const cr = (coma.size + coma.growth * heat) * k;
+		const g = ctx.createRadialGradient(qh.x, qh.y, 0, qh.x, qh.y, cr);
+		g.addColorStop(0, `rgba(255,255,255,${coma.coreOpacity * fade})`);
+		g.addColorStop(0.25, `rgba(${comet.color},${coma.opacity * fade})`);
+		g.addColorStop(1, `rgba(${comet.color},0)`);
+		ctx.fillStyle = g; ctx.beginPath(); ctx.arc(qh.x, qh.y, cr, 0, TAU); ctx.fill();
+	}
+
+	// ----- Loop -----
+	const SPIN_MAX_SPEED = CTRL.maxSpinSpeed;
+	let last = performance.now();
+
+	// Advance simulation time by real elapsed time x speed (capped so a background tab doesn't jump far), then draw
+	function frame(now) {
+		const dt = Math.min(0.1, (now - last) / 1000); last = now;
+		if (state.playing) {
+			state.days += dt * state.speed;
+			updateComet(dt * state.speed);
+
+			// Planet spin follows simulated time, but above SPIN_MAX_SPEED days/s it stops speeding up:
+			// faster than that, surfaces turn so far between frames that they flicker or appear to spin backwards
+			state.spinDays += dt * Math.min(state.speed, SPIN_MAX_SPEED);
+
+			// The corona's streamers follow simulated time too, capped at sun.streamers.maxSpeed days/s so they don't flicker
+			if (ST) state.coronaDays += dt * Math.min(state.speed, ST.maxSpeed);
+
+			// Moons run on their own clock, capped at controls.maxMoonSpeed days/s so the fast inner moons don't whirl
+			state.moonDays += dt * Math.min(state.speed, CTRL.maxMoonSpeed);
+		}
+		render(now / 1000);
+		requestAnimationFrame(frame);
+	}
+	requestAnimationFrame(frame);
+
+	// ----- Controls -----
+	// Play / Pause button
+	const playBtn = document.getElementById('play');
+	const syncPlay = () => { playBtn.textContent = state.playing ? 'Pause' : 'Play'; playBtn.setAttribute('aria-pressed', state.playing); };
+	syncPlay();
+	playBtn.addEventListener('click', () => { state.playing = !state.playing; saveFlag('orrery.playing', state.playing); syncPlay(); });
+
+	// Speed slider and its readout
+	const speedIn = document.getElementById('speed'), speedOut = document.getElementById('speedOut');
+
+	// Human-readable speed, e.g. "6 hours/s", "1 day/s", "2.5 months/s", "1 year/s"
+	function fmtSpeed(d) {
+		if (d < 1) return `${Math.round(d * 24)} hours/s`;
+		if (d < 60) { const n = Math.round(d); return `${n} day${n === 1 ? '' : 's'}/s`; }
+		if (d < 360) return `${(d / 30.44).toFixed(d < 300 ? 1 : 0)} months/s`;
+		const y = +(d / 365.25).toFixed(1);
+		return `${y} year${y === 1 ? '' : 's'}/s`;
+	}
+	function syncSpeed() {
+
+		// Slider runs on a log scale from controls.minSpeed (~4 hours/s) up to controls.maxSpeed (1 year/s)
+		const lo = Math.log10(CTRL.minSpeed), hi = Math.log10(CTRL.maxSpeed);
+		state.speed = Math.pow(10, lo + speedIn.value / 100 * (hi - lo));
+		speedOut.textContent = fmtSpeed(state.speed);
+	}
+	speedIn.addEventListener('input', syncSpeed); syncSpeed();
+
+	// Labels toggle, Today (jump back to the current date) and Reset view
+	const labelsBtn = document.getElementById('labels');
+	labelsBtn.setAttribute('aria-pressed', state.labels);
+	labelsBtn.addEventListener('click', () => { state.labels = !state.labels; saveFlag('orrery.labels', state.labels); labelsBtn.setAttribute('aria-pressed', state.labels); });
+	document.getElementById('today').addEventListener('click', () => { state.days = state.moonDays = nowDays(); });
+	document.getElementById('reset').addEventListener('click', () => { Object.assign(state, DEFAULT_VIEW); });
+
+	// Hit-test: the body whose label is under the pointer, else the nearest planet or Sun within its radius + controls.hitMargin px, or null
+	// Labels are drawn on top, so a pointer over a label picks that label's body first.
+	function pick(x, y) {
+		for (const p of [...PLANETS, SUN]) {
+			const b = p.lb;
+			if (b && x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1) return p;
+		}
+		let best = null, bd = Infinity;
+		for (const p of [...PLANETS, SUN]) {
+			const d = Math.hypot(x - p.sx, y - p.sy);
+			if (d < p.sr + CTRL.hitMargin && d < bd) { bd = d; best = p; }
+		}
+		return best;
+	}
+
+	// Drag to orbit, wheel / pinch to zoom
+	// Active pointers (mouse, pen or fingers) by id; two at once = pinch zoom
+	const pointers = new Map();
+	let drag = null, pinch0 = null;
+	canvas.addEventListener('pointerdown', e => {
+		canvas.setPointerCapture(e.pointerId);
+		pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+		if (pointers.size === 1) drag = { x: e.offsetX, y: e.offsetY, az: state.az, el: state.el, moved: false,
+
+			// Sideways and up/down drag directions. Both flip when the camera is below the orbital plane, and drags that start
+			// in the upper half of the view (above the Sun) reverse both. Decided when the drag starts, so a drag that crosses
+			// the plane keeps going the same way instead of reversing (and sticking) at the crossing.
+			dir: (state.el >= 0 ? -1 : 1) * (e.offsetY < cy ? -1 : 1),
+			vdir: (state.el >= 0 ? 1 : -1) * (e.offsetY < cy ? -1 : 1) };
+		if (pointers.size === 2) {
+			const [a, b] = [...pointers.values()];
+			pinch0 = { d: Math.hypot(a.x - b.x, a.y - b.y), zoom: state.zoom }; drag = null;
+		}
+	});
+
+	// Pinch zooms, drag rotates the camera (left/right = around the Sun, up/down = height), otherwise update hover.
+	// Touch works the same as the mouse: one finger rotates, two fingers pinch to zoom.
+	canvas.addEventListener('pointermove', e => {
+		if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+		if (pinch0 && pointers.size === 2) {
+			const [a, b] = [...pointers.values()];
+			state.zoom = clamp(pinch0.zoom * Math.hypot(a.x - b.x, a.y - b.y) / pinch0.d, ZOOM_MIN, ZOOM_MAX);
+			return;
+		}
+		if (drag) {
+			const dx = e.offsetX - drag.x, dy = e.offsetY - drag.y;
+			if (!drag.moved && Math.abs(dx) + Math.abs(dy) > CTRL.dragThreshold) { drag.moved = true; canvas.classList.add('dragging'); }
+			if (drag.moved) {
+				state.az = drag.az - drag.dir * dx * CTRL.dragSpeed;
+				state.el = clamp(drag.el + drag.vdir * dy * CTRL.tiltSpeed, TILT_MIN, TILT_MAX);    // above or below the orbital plane, within the limits in data.js
+			}
+			return;
+		}
+		const h = pick(e.offsetX, e.offsetY);
+		state.hover = h; canvas.classList.toggle('hovering', !!(h && h.url));
+	});
+	const endPointer = e => {
+		pointers.delete(e.pointerId);
+		if (pointers.size < 2) pinch0 = null;
+
+		// A click (not a drag) on a body opens its page in the same tab
+		if (drag && !drag.moved && e.type === 'pointerup') {
+			const h = pick(e.offsetX, e.offsetY);
+			if (h && h.url) window.location.href = h.url;
+		}
+		if (pointers.size === 0) { drag = null; canvas.classList.remove('dragging'); }
+	};
+	canvas.addEventListener('pointerup', endPointer);
+	canvas.addEventListener('pointercancel', endPointer);
+	canvas.addEventListener('pointerleave', () => { if (!drag) state.hover = null; });
+
+	// Mouse wheel / trackpad swipe (and trackpad pinch) zooms, except while a drag is rotating the view
+	canvas.addEventListener('wheel', e => {
+		e.preventDefault();
+		if (drag && drag.moved) return;
+		state.zoom = clamp(state.zoom * Math.exp(-e.deltaY * CTRL.wheelZoom), ZOOM_MIN, ZOOM_MAX);
+	}, { passive: false });
+
+	// Hide / show the control bar with its buttons or the H key. The choice is saved, but only tablets use it on the next visit.
+	// On phone-sized screens the bar always starts hidden (just the Controls button shows), and on desktop it always starts shown.
+	// On touch-only devices like tablets it starts hidden unless the visitor chose to show it before.
+	const bar = document.querySelector('.bar');
+	const hideBtn = document.getElementById('hideHud'), showBtn = document.getElementById('showHud');
+	const isPhone = window.matchMedia('(max-width: 560px)').matches;
+	const isMobile = isPhone || window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+	function setHud(visible, remember = true) {
+		bar.hidden = !visible; showBtn.hidden = visible;
+		if (remember) saveFlag('orrery.hud', visible);
+	}
+	hideBtn.addEventListener('click', () => { setHud(false); showBtn.focus(); });
+	showBtn.addEventListener('click', () => { setHud(true); hideBtn.focus(); });
+	setHud(isPhone ? false : isMobile ? loadFlag('orrery.hud', false) : true, false);
+	stage.classList.add('hud-ready');    // from here on the hidden attributes decide (see the CSS)
+
+	// Keyboard (while focus is inside the scene): Space toggles play/pause, H hides or shows the controls
+	canvas.closest('.orrery').addEventListener('keydown', e => {
+		if (e.target.tagName === 'INPUT') return;
+		if (e.code === 'Space' && e.target === canvas) { e.preventDefault(); playBtn.click(); }
+		if (e.key === 'h' || e.key === 'H') setHud(bar.hidden);
+	});
+	function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+})();

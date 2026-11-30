@@ -1,0 +1,427 @@
+// Solar system data: the Sun, the planets' orbits, stylized layout and shading parameters.
+// Loaded before main.js, which reads it from the SOLAR_DATA global.
+const SOLAR_DATA = (() => {
+	const DEG = Math.PI / 180;
+	return {
+		// Heading shown at the top left of the scene
+		title: null,
+
+		// Camera.
+		// Starting view ("Reset view" returns here): azimuth = rotation around the Sun (degrees),
+		// tilt = how far above the orbital plane the camera looks down from (degrees; 0 = edge-on, 90 = straight down, negative = from below),
+		// zoom = multiplier on the fit-to-screen scale (1 = whole system fits, lower = farther out).
+		// distance = camera distance from the Sun in scene units (Pluto's orbit is 620); smaller = stronger perspective, wider field of view.
+		// minZoom / maxZoom = zoom limits for the wheel, trackpad and pinch.
+		// minTilt / maxTilt = how far dragging can tilt the camera below / above the orbital plane (degrees; keep inside -90..90).
+		view: {
+			azimuth: 30, tilt: 25, zoom: 1,
+			distance: 2800,
+			minZoom: 0.5, maxZoom: 10,
+			minTilt: -90, maxTilt: 90,
+			// Fitting the system to the screen: fitPadding = extra room past Pluto's orbit (scene units);
+			// barReserve = screen height kept free for the control bar (pixels), at most barReserveFraction of the height;
+			// fitMarginX / fitMarginY = extra margin around the fitted system (pixels); minScale = smallest fit scale (pixels per scene unit)
+			fitPadding: 30, barReserve: 150, barReserveFraction: 0.18, fitMarginX: 40, fitMarginY: 90, minScale: 0.15,
+		},
+
+		// Mouse, touch and speed controls.
+		// dragSpeed / tiltSpeed = camera rotation per pixel dragged (radians; sideways / up-down);
+		// dragThreshold = pixels the pointer must move before a press counts as a drag rather than a click;
+		// wheelZoom = zoom change per wheel unit; hitMargin = extra pixels around a body that still count as pointing at it;
+		// minSpeed / maxSpeed = speed slider range (simulated days per real second, log scale; 0.16 is about 4 hours/s);
+		// maxSpinSpeed = above this many days/s the planets stop spinning faster (faster looks like flicker or backwards spin);
+		// maxMoonSpeed = the moons' clock never runs faster than this many days/s, so fast inner moons like Io stay easy to follow
+		// (they all slow by the same factor; at 1, Io takes about 1.8 s per orbit). Moons with realSpeed: true ignore it.
+		controls: {
+			dragSpeed: 0.006, tiltSpeed: 0.005, dragThreshold: 4, wheelZoom: 0.0015, hitMargin: 10,
+			minSpeed: 0.16, maxSpeed: 365.25, maxSpinSpeed: 10, maxMoonSpeed: 1,
+		},
+
+		// Rendering quality: maxPixelRatio = cap on the screen's device pixel ratio (lower = faster, blurrier);
+		// maxBodyTexture / maxRingTexture = largest offscreen image (pixels across) for a planet / its rings
+		render: { maxPixelRatio: 2, maxBodyTexture: 256, maxRingTexture: 560 },
+
+		// Background stars. count = number of stars; bigFraction = share drawn larger;
+		// size / bigSize = [min, max] radius of normal / large stars (pixels); opacity = [min, max];
+		// twinkle = how far brightness dips while twinkling (0-1); twinkleRate = [min, max] twinkle speed (radians per second);
+		// color = [r, g, b] (0-255)
+		stars: {
+			count: 500, bigFraction: 0.08,
+			size: [0.4, 1.2], bigSize: [1.5, 2.5],
+			opacity: [0.25, 0.85],
+			twinkle: 0.25, twinkleRate: [0.5, 2.5],
+			color: [220, 228, 255],
+		},
+
+		// Orbit lines and the glowing trail behind each planet.
+		// color / width = normal orbit line; hoverOpacity / hoverWidth = line in the planet's glow color while hovered;
+		// segments = straight pieces per orbit line; trailLength = trail length (degrees of orbit); trailSegments = pieces per trail;
+		// trailOpacity = trail opacity at the planet; trailWidth = extra trail width at the planet (pixels, scaled with zoom up to trailMaxScale)
+		orbits: {
+			color: 'rgba(150,165,220,0.16)', width: 1, hoverOpacity: 0.55, hoverWidth: 1.4, segments: 160,
+			trailLength: 55, trailSegments: 30, trailOpacity: 0.7, trailWidth: 1.6, trailMaxScale: 1.6,
+		},
+
+		// Planet halo and hover outline.
+		// halo / hoverHalo = halo radius (planet radii) normally / while hovered; haloOpacity / hoverHaloOpacity = its strength;
+		// outlineWidth = hover outline width (pixels; the Sun's too); minHitRadius = smallest clickable planet radius (pixels)
+		highlight: { halo: 2.2, hoverHalo: 3.2, haloOpacity: 0.13, hoverHaloOpacity: 0.4, outlineWidth: 2, minHitRadius: 6 },
+
+		// Labels under the Sun and planets (the text itself is each body's label field).
+		// gap / sunGap = space between a planet's / the Sun's edge and its label (pixels; Saturn's rings add labelClearance, see rings).
+		// Colors follow the site's light / dark theme: colorVar / hoverColorVar = CSS variables for the normal / hovered color,
+		// with color / hoverColor used if they're missing; sunColor = which one the Sun's label uses ('normal' or 'hover').
+		// matchControls = take the font size and family from the control buttons so they match (size / family are the fallbacks;
+		// false = always use size / family); weight = font weight.
+		// hitPadX / hitPadY = clickable area around the text (pixels: extra left and right / half-height)
+		labels: {
+			gap: 14, sunGap: 16,
+			colorVar: '--primary', hoverColorVar: '--secondary', color: '#7f9bff', hoverColor: '#ff8a3d', sunColor: 'hover',
+			matchControls: true, size: 14, family: 'system-ui, sans-serif', weight: 500,
+			hitPadX: 4, hitPadY: 10,
+		},
+
+		// r: stylized radius (scene units; Mercury's orbit is at 62, so keep it well under that)
+		sun: { name: 'Sun', label: 'About', r: 40, glow: '#ffc768', url: 'about',
+			// Sunspots: lat / lon on the Sun's surface (degrees), size = radius as a fraction of the Sun's radius,
+			// group = spots with the same number appear, wander and disappear together.
+			// They turn with the Sun (rotationDays = one turn, in simulated days) and fade toward the edge of the disc.
+			rotationDays: 25.4,
+			spots: [
+				{ lat: 18, lon: 0, size: 0.135, group: 1 }, { lat: 21, lon: 9, size: 0.068, group: 1 }, { lat: 15, lon: 14, size: 0.045, group: 1 },
+				{ lat: -12, lon: 120, size: 0.09, group: 2 }, { lat: -16, lon: 128, size: 0.054, group: 2 },
+				{ lat: 24, lon: 230, size: 0.09, group: 3 },
+			],
+			// Sunspot life cycle, in simulated days (follows the speed slider, stops when paused, and stops speeding up past
+			// 10 days/s so spots don't flicker). Each group repeats: grow, hold, fade away, stay hidden, then return.
+			// life = [min, max] days for one full cycle (each group picks its own); grow / fade = fraction of the visible
+			// time spent growing and fading; rest = fraction of the cycle spent hidden; stagger = how far apart (fraction
+			// of the visible time) spots in a group start; wander = degrees of longitude / latitude a group can move each
+			// time it returns (0 = always reappears in the same place)
+			spotLife: { life: [14, 32], grow: 0.2, fade: 0.45, rest: 0.25, stagger: 0.12, wander: { lon: 180, lat: 6 } },
+			// Sunspot look: penumbra / umbra = [r, g, b] (0-255) of the outer and inner part, with their opacities;
+			// umbraSize = inner part's size as a fraction of the spot
+			spotLook: { penumbra: [190, 95, 30], penumbraOpacity: 0.35, umbra: [125, 50, 12], umbraOpacity: 0.55, umbraSize: 0.5 },
+			// Corona = the pulsing glow around the Sun. radius = its reach (Sun radii); pulse = how much its size wobbles (fraction);
+			// pulseRate = wobble speed (radians per second); hoverScale = how much it grows on hover;
+			// stops = gradient [position, color] from the disc outward; hoverInner = the first stop's color on hover
+			corona: {
+				radius: 5.5, pulse: 0.03, pulseRate: 1.3, hoverScale: 1.3,
+				stops: [[0, 'rgba(255,205,110,0.6)'], [0.3, 'rgba(255,150,60,0.16)'], [1, 'rgba(255,120,40,0)']],
+				hoverInner: 'rgba(255,205,110,0.75)',
+			},
+			// Streamers = the wispy, pearly corona seen during eclipses: soft tapered rays reaching out from the Sun, drawn over the glow
+			// with additive light. They point in real 3D directions, spread evenly over the whole Sun (poles included), so they turn
+			// with the view, and rays aimed toward or away from the camera look shorter. They're animated in simulated time, so they
+			// follow the speed slider and stop when paused:
+			// each ray fades in while stretching outward, fades away, and returns in a new direction.
+			// count = number of rays at any moment; seed = changes their random layout; length = [min, max] reach from the Sun's centre
+			// (Sun radii); width = [min, max] half-width at the base (Sun radii);
+			// spread = 0 spreads rays evenly over the whole Sun; a number (degrees) instead clusters them around the equator, as at
+			// solar minimum, typically this far from it (at most about 2.4 times this);
+			// life = [min, max] simulated days each ray lasts before it fades and reappears elsewhere; grow = how much shorter a ray starts
+			// (fraction of its length) before stretching out; drift = slow turn of the whole corona around the Sun's axis (radians per day);
+			// maxSpeed = above this many days/s the corona stops speeding up (faster makes the rays flicker);
+			// opacity / hoverOpacity = strength of each ray normally / while hovered (more rays = more light overall);
+			// colorVar = CSS variable for the color (follows the site's theme), with color = [r, g, b] (0-255) used if it's missing;
+			// blend = how rays mix with what's behind: 'source-over' keeps the color vivid, 'lighter' adds light (overlaps glow toward white);
+			// sway / swayRate = extra back-and-forth swing of each ray around the Sun's axis (radians / radians per day);
+			// shimmer / shimmerRate = brightness breathing of each ray (strength / radians per day);
+			// ring = bright inner corona hugging the limb: width (Sun radii past the edge) and opacity
+			streamers: {
+				count: 110, seed: 5,
+				length: [1.25, 1.8], width: [0.15, 0.35], spread: 0,
+				life: [8, 16], grow: 0.35, drift: 0.035, maxSpeed: 20,
+				opacity: 0.8, hoverOpacity: 1, colorVar: '--secondary', color: [255, 138, 61], blend: 'lighter',
+				sway: 0.06, swayRate: 0.26, shimmer: 0.25, shimmerRate: 0.6,
+				ring: { width: 0.22, opacity: 0.8 },
+			},
+			// The disc's gradient [position, color], from the centre out to the edge (darker toward the edge, like the real Sun)
+			disc: [[0, '#ffe7a0'], [0.5, '#ffdd85'], [0.82, '#ffb84a'], [1, '#ff8c2a']],
+		},
+
+		// name: identifier used to match orbitRadius and shading entries (don't change), label: text shown on screen,
+		// a: semi-major axis (AU, real distance; kept for reference), L0: mean longitude at J2000 (deg),
+		// P: sidereal period (days), r: stylized radius (exaggerated size differences: Jupiter largest, Pluto smallest), glow: halo/label color,
+		// rings: ring style (a key of the rings section below), ringOpacity: ring opacity multiplier (0 = invisible, 1 = full; defaults to 1), inc/node: orbit inclination and ascending node (Pluto only),
+		// url: page opened (in the same tab) when the body is clicked
+		planets: [
+			{ name: 'Mercury', label: 'Mercury', url: 'skills/software', a: 0.387, L0: 252.25, P: 87.969, r: 9.8, glow: '#d9c8b4' },
+			{ name: 'Venus', label: 'Venus', url: 'skills/ai', a: 0.723, L0: 181.98, P: 224.701, r: 12.9, glow: '#ffd892' },
+			{ name: 'Earth', label: 'Earth', url: 'skills/graphics', a: 1.0, L0: 100.46, P: 365.256, r: 13.2, glow: '#6cc0ff' },
+			{ name: 'Mars', label: 'Mars', url: 'skills/research', a: 1.524, L0: 355.45, P: 686.98, r: 11.3, glow: '#ff8a5c' },
+			{ name: 'Jupiter', label: 'Jupiter', url: 'skills/entrepreneurship', a: 5.203, L0: 34.40, P: 4332.59, r: 18.8, glow: '#f0c08c' },
+			{ name: 'Saturn', label: 'Saturn', url: 'skills/technical-writing', a: 9.537, L0: 49.94, P: 10759.22, r: 16.7, glow: '#f2d898', rings: 'saturn', ringOpacity: 0.5 },
+			{ name: 'Uranus', label: 'Uranus', url: 'skills/design', a: 19.19, L0: 313.23, P: 30688.5, r: 15.1, glow: '#9ee8ee', rings: 'uranus' },
+			{ name: 'Neptune', label: 'Neptune', url: 'skills/photography', a: 30.07, L0: 304.88, P: 60182, r: 14.9, glow: '#6d8dff' },
+			{ name: 'Pluto', label: 'Pluto', url: 'skills/writing', a: 39.48, L0: 238.93, P: 90560, r: 8.8, glow: '#e8cfae', inc: 17.1 * DEG, node: 110.3 * DEG },
+		],
+
+		// Compressed but proportioned spacing (scene units). Real distances span 100x (0.39 to 39.5 AU), too much to show with
+		// visible planets, so this keeps the real pattern instead: the gaps between neighbouring orbits rank in the same order as
+		// the real ones (Venus-Earth smallest, then Mercury-Venus, Earth-Mars, Mars-Jupiter, Jupiter-Saturn, Neptune-Pluto,
+		// Saturn-Uranus, and Uranus-Neptune largest), so the rocky planets huddle near the Sun and the giants spread far out.
+		// The inner gaps stay wide enough for the planets (and Earth's Moon) not to overlap.
+		orbitRadius: { Mercury: 62, Venus: 94, Earth: 124, Mars: 166, Jupiter: 238, Saturn: 316, Uranus: 422, Neptune: 534, Pluto: 620 },
+
+		// Ring styles, referenced by a planet's rings field. All radii are in planet radii, measured from the planet's centre.
+		// extent: how far the ring system reaches (sets the size of the ring image; keep it just past the outermost band).
+		// bands: rings, each opaque from inner to outer with soft edges of width edge. opacity: base opacity (0-1);
+		//   ripple / rippleFreq (optional): adds ripple * sin(radius * rippleFreq) for fine ringlet streaks.
+		// gaps: narrow dark lanes cut through the bands: at = radius, width = half-width, depth = fraction removed (0-1).
+		// color: RGB (0-1) at the inner edge; colorShifts: blend smoothly to color between radius from and radius to (applied in order).
+		// labelClearance (optional): extra space below the planet for its label, so it clears the rings (planet radii)
+		rings: {
+			// Faint C ring, bright B ring, Cassini Division, A ring with the Encke gap
+			saturn: {
+				extent: 2.3,
+				labelClearance: 0.9,
+				bands: [
+					{ name: 'C ring', inner: 1.24, outer: 1.53, edge: 0.01, opacity: 0.5, ripple: 0.06, rippleFreq: 80 },
+					{ name: 'B ring', inner: 1.53, outer: 1.95, edge: 0.01, opacity: 1, ripple: 0.12, rippleFreq: 110 },
+					{ name: 'Cassini Division', inner: 1.95, outer: 2.03, edge: 0.1, opacity: 0.1 },
+					{ name: 'A ring', inner: 2.03, outer: 2.27, edge: 0.008, opacity: 0.75, ripple: 0.07, rippleFreq: 90 },
+				],
+				gaps: [
+					{ name: 'Encke gap', at: 2.214, width: 0.005, depth: 0.85 },
+				],
+				color: [0.62, 0.58, 0.52],
+				colorShifts: [
+					{ from: 1.5, to: 1.56, color: [0.94, 0.87, 0.72] },
+					{ from: 1.93, to: 2.0, color: [0.84, 0.77, 0.63] },
+				],
+			},
+			// Faint, narrow, dark rings (the outer epsilon ring is the most visible)
+			uranus: {
+				extent: 1.75,
+				bands: [
+					{ name: 'inner rings', inner: 1.51, outer: 1.53, edge: 0.006, opacity: 0.08 },
+					{ name: 'epsilon ring', inner: 1.65, outer: 1.68, edge: 0.006, opacity: 0.22 },
+				],
+				gaps: [],
+				color: [0.5, 0.54, 0.57],
+				colorShifts: [],
+			},
+		},
+
+		// Ring lighting (all ring styles). Sunlit face: brightness runs from sunlitMin (Sun grazing the rings) up to 1,
+		// reaching full brightness quickly as the Sun climbs (sunAngleGain). Shadowed face: unlit, plus unlitThin more where the rings
+		// are thin (sunlight filters through). shadow = how dark the planet's shadow on the rings is (0-1);
+		// shadowSoftness = width of the shadow's edge (planet radii)
+		ringLighting: { sunlitMin: 0.4, sunAngleGain: 5, unlit: 0.08, unlitThin: 0.25, shadow: 0.9, shadowSoftness: 0.02 },
+
+		// Long-period comet that now and then dives in, whips around the Sun and heads back out.
+		// Its motion is physically real: a Kepler orbit in AU and days (like the planets' periods), with its distance drawn on the same
+		// stylized scale as the planets (between their orbitRadius values). So it crawls when far out and races past the Sun.
+		// Timing is in simulated days, so it follows the speed slider and stops when paused (at the default 7 days/s, 7 days = 1 second):
+		// firstDelay = wait before the first one, minGap / maxGap = random wait between passes.
+		// Orbit: perihelionAU = closest approach to the Sun (AU; Mercury is at 0.39), eccentricity = how stretched the orbit is
+		// (just under 1 for a long-period comet), visibleAU = distance (AU) at which it appears / disappears, fading in and out like a
+		// real comet brightening near the Sun (Jupiter is at 5.2; larger = longer passes), maxInclination = largest random tilt of its
+		// path from the planets' plane (degrees). Each pass gets a new random direction.
+		// timeScale = how much faster than real the comet moves along its orbit (1 = physically real; doesn't change the gaps).
+		// Look: tailScale / maxTail = tail length (grows as it nears the Sun, up to maxTail), color = [r, g, b] of the ion tail and coma,
+		// showTrack = whether to draw a faint line showing its path (true / false), trackOpacity = the line's strength, trackAU = the track only shows while the comet is
+		// within this distance of the Sun (AU), fading in as it approaches and out as it leaves (Earth is at 1)
+		// Fine look: fadeRange = fraction of visibleAU (or trackAU) over which the comet and its track fade in / out;
+		// trackEndFade = fraction of visibleAU over which the track fades toward its far ends;
+		// minHeat = how bright it stays far from the Sun (0-1; 1 = at its brightest); minScale = smallest size scale (pixels per scene unit);
+		// coma = head size (pixels: size far out, plus growth near the Sun), coreOpacity = white nucleus, opacity = the colored glow;
+		// ionTail / dustTail: width / endWidth = width at the head / tip (pixels), opacity = strength at the head;
+		// the dust tail also has length (fraction of the ion tail), bend (how much it trails back along the path, 0-1) and color
+		comet: {
+			firstDelay: 10, minGap: 120, maxGap: 250,
+			perihelionAU: 0.3, eccentricity: 0.999, visibleAU: 5, maxInclination: 40, timeScale: 1.5,
+			tailScale: 9000, maxTail: 240, color: [190, 225, 255], showTrack: false, trackOpacity: 0.35, trackAU: 1.5,
+			fadeRange: 0.5, trackEndFade: 0.6, minHeat: 0.15, minScale: 0.6,
+			coma: { size: 4, growth: 6, coreOpacity: 0.95, opacity: 0.6 },
+			ionTail: { width: 1.2, endWidth: 3.5, opacity: 0.55 },
+			dustTail: { length: 0.7, width: 2, endWidth: 9, opacity: 0.28, bend: 0.25, color: [255, 236, 200] },
+		},
+
+		// Asteroid belt between Mars and Jupiter.
+		// count = number of rocks; minAU / maxAU = distance range from the Sun (AU). This sets both each rock's orbital speed
+		// (Kepler's third law) and where the band is drawn: AU is scaled linearly between Mars's orbit (1.524 AU, drawn at 166)
+		// and Jupiter's (5.203 AU, drawn at 238), so keep it inside that range;
+		// thickness = vertical scatter above / below the orbital plane (scene units);
+		// minSize / maxSize = rock diameter (pixels at the default scale); minOpacity / maxOpacity = rock opacity (0-1);
+		// color = rock color as [r, g, b] (0-255)
+		belt: {
+			count: 1000,
+			minAU: 2.5, maxAU: 4.0,
+			thickness: 5,
+			minSize: 0.5, maxSize: 2,
+			minOpacity: 0.25, maxOpacity: 0.75,
+			color: [196, 182, 160],
+		},
+
+		// Axial tilt, spin rate (radians per simulated day; stylized, not real day lengths), limb darkening, atmosphere color and strength.
+		// faceSunLon (optional) = a surface longitude (degrees) kept turned toward the Sun; replaces the spin, so the planet stops spinning
+		// and that side stays lit (e.g. faceSunLon: 171.9 on Pluto, the heart's longitude in surfaces.bodies.Pluto, keeps the heart facing the Sun)
+		shading: {
+			Mercury: { tilt: 0.03 * DEG, spin: 0.06, limb: 0.12, atmo: null, atmoK: 0 },
+			Venus: { tilt: 177.4 * DEG, spin: 0.1, limb: 0.35, atmo: [1, 0.88, 0.62], atmoK: 0.55 },
+			Earth: { tilt: 23.4 * DEG, spin: 0.32, limb: 0.08, atmo: [0.38, 0.62, 1], atmoK: 0.95 },
+			Mars: { tilt: 25.2 * DEG, spin: 0.3, limb: 0.1, atmo: [1, 0.66, 0.46], atmoK: 0.28 },
+			Jupiter: { tilt: 3.1 * DEG, spin: 0.64, limb: 0.42, atmo: [1, 0.93, 0.8], atmoK: 0.22 },
+			Saturn: { tilt: 26.7 * DEG, spin: 0.6, limb: 0.42, atmo: [1, 0.93, 0.76], atmoK: 0.18 },
+			Uranus: { tilt: 97.8 * DEG, spin: 0.4, limb: 0.38, atmo: [0.72, 0.96, 1], atmoK: 0.45 },
+			Neptune: { tilt: 28.3 * DEG, spin: 0.44, limb: 0.38, atmo: [0.5, 0.7, 1], atmoK: 0.5 },
+			Pluto: { tilt: 122.5 * DEG, spin: 0.12, limb: 0.1, atmo: [0.62, 0.76, 1], atmoK: 0.15 },
+		},
+
+		// Moons (not clickable). name = matches its surfaces.bodies entry; parent = the planet it circles;
+		// orbitDays = time for one orbit (real values, in days); phase = its angle around the planet at J2000 (degrees, approximate);
+		// distance = from the planet's centre (scene units; stylized, keep it outside the planet, its atmosphere and rings);
+		// r = radius (scene units); minPixels = smallest drawn radius (pixels);
+		// realSpeed = true to move at the true simulated speed, ignoring controls.maxMoonSpeed; false to use the capped moon clock;
+		// equatorial = orbits in the planet's equator plane (true: tilts with the planet, like its rings) or the orbital plane (false);
+		// shading = as in the shading section above (tilt is ignored for equatorial moons: they share the planet's tilt, so they stay
+		// tidally locked, always showing the planet the same face)
+		moons: [
+			{ name: 'Moon', parent: 'Earth', orbitDays: 27.32, phase: 0, distance: 19, r: 2.2, minPixels: 1.8, equatorial: false, realSpeed: true,
+				shading: { tilt: 6.7 * DEG, spin: 0, limb: 0.05, atmo: null, atmoK: 0 } },
+
+			// Jupiter's Galilean moons (Io, Europa and Ganymede are in a 1:2:4 orbital resonance)
+			{ name: 'Io', parent: 'Jupiter', orbitDays: 1.769, phase: 106.1, distance: 25.5, r: 1.9, minPixels: 1.5, equatorial: true, realSpeed: true,
+				shading: { spin: 0, limb: 0.1, atmo: null, atmoK: 0 } },
+			{ name: 'Europa', parent: 'Jupiter', orbitDays: 3.551, phase: 175.7, distance: 29.5, r: 1.7, minPixels: 1.4, equatorial: true, realSpeed: true,
+				shading: { spin: 0, limb: 0.06, atmo: null, atmoK: 0 } },
+			{ name: 'Ganymede', parent: 'Jupiter', orbitDays: 7.155, phase: 120.6, distance: 34, r: 2.5, minPixels: 1.8, equatorial: true, realSpeed: true,
+				shading: { spin: 0, limb: 0.08, atmo: null, atmoK: 0 } },
+			{ name: 'Callisto', parent: 'Jupiter', orbitDays: 16.689, phase: 84.4, distance: 40, r: 2.3, minPixels: 1.7, equatorial: true, realSpeed: true,
+				shading: { spin: 0, limb: 0.08, atmo: null, atmoK: 0 } },
+
+			// Saturn's largest moon, wrapped in thick orange haze; it orbits outside the rings, in their plane
+			{ name: 'Titan', parent: 'Saturn', orbitDays: 15.945, phase: 15, distance: 46, r: 2.5, minPixels: 1.8, equatorial: true, realSpeed: true,
+				shading: { spin: 0, limb: 0.3, atmo: [1, 0.72, 0.38], atmoK: 0.6 } },
+		],
+
+		// Planet and moon lighting.
+		// gamma = exponent applied to sunlight (lower = softer, wider day/night line; 0.4545 = standard 1/2.2 gamma);
+		// ambient = faint light on the night side; ringShadow = how dark the rings' shadow on the planet is (0-1).
+		// Atmosphere (planets with atmo in shading): atmosphereExtent = how far the halo reaches past the planet (planet radii);
+		// rimPower = how tightly the glow hugs the edge (higher = thinner); rimDaySide = how far the rim glow wraps onto the night side;
+		// haloPower = how fast the halo fades outward; haloDaySide = how far it wraps onto the night side; haloStrength = its overall strength
+		lighting: {
+			gamma: 0.4545, ambient: 0.1, ringShadow: 0.9,
+			atmosphereExtent: 1.24, rimPower: 3, rimDaySide: 0.25, haloPower: 2.5, haloDaySide: 0.35, haloStrength: 0.85,
+		},
+
+		// Earth's extras. cloudColor = [r, g, b] (0-1); cloudSpeed = cloud spin relative to the ground (1 = same);
+		// cloudDrift = extra cloud drift (radians per simulated day); glint = ocean sun-glint strength, glintSharpness = how small
+		// the glint is (higher = tighter), glintColor = its tint; lightsColor = city-light tint; lightsDusk = [start, end] of the
+		// sunlight level over which city lights fade in after dusk; lightsUnderCloud = how much clouds hide the lights (0-1)
+		earth: {
+			cloudColor: [0.97, 0.98, 1], cloudSpeed: 1.2, cloudDrift: 0.01,
+			glint: 0.8, glintSharpness: 70, glintColor: [1, 0.95, 0.85],
+			lightsColor: [1, 0.72, 0.38], lightsDusk: [0.05, -0.12], lightsUnderCloud: 0.8,
+		},
+
+		// Procedural surface maps. width / height = map size (texels; generated once at load, so larger = slower start);
+		// blur = { planet: [radius, passes] } box blur that softens gas-giant bands;
+		// craters = { body: { seed, count, minRadius, maxRadius } } (angular radius in radians; most craters are small);
+		// craterLook: floor = brightness at a crater's centre, floorRise = how much it brightens toward the rim, rim = rim brightness,
+		// rimStart / rimEnd = where the bright rim starts / ends (crater radii)
+		surfaces: {
+			width: 256, height: 128,
+			blur: { Jupiter: [2, 2], Saturn: [2, 2] },
+			craters: {
+				Mercury: { seed: 11, count: 90, minRadius: 0.03, maxRadius: 0.2 },
+				Moon: { seed: 23, count: 70, minRadius: 0.025, maxRadius: 0.16 },
+				Mars: { seed: 37, count: 25, minRadius: 0.02, maxRadius: 0.08 },
+				Ganymede: { seed: 41, count: 45, minRadius: 0.02, maxRadius: 0.12 },
+				Callisto: { seed: 53, count: 140, minRadius: 0.02, maxRadius: 0.14 },
+			},
+			craterLook: { floor: 0.78, floorRise: 0.12, rim: 1.12, rimStart: 0.85, rimEnd: 1.2 },
+
+			// Each body's surface look. Colors are [r, g, b] (0-1). Latitudes are in degrees (north positive);
+			// a pair like poleLat: [70, 80] means the effect fades in from 70° to 80°. bands = number of light / dark bands (higher = narrower).
+			// Spots and plains are ellipses: lat / lon = centre, width / height = half-size (degrees of longitude / latitude).
+			bodies: {
+				// Mottled rock: light and dark patches
+				Mercury: { light: [0.68, 0.65, 0.6], dark: [0.36, 0.34, 0.32] },
+
+				// Swirling cloud deck
+				Venus: { pale: [0.96, 0.88, 0.7], dark: [0.8, 0.62, 0.38], bands: 5 },
+
+				// land = noise height above which the surface is land (higher = less land, 0.4-0.65 is sensible);
+				// desertLat = [rise start, rise end, fall start, fall end] of the dry band; mountainHeight / mountainStrength = rocky high ground;
+				// iceCapLat = land ice above this latitude; seaIceLat = sea ice above this latitude; citiesLat = city lights fade out over this range;
+				// cloudCover = [start, end] of noise turning into cloud (lower = cloudier); equatorClouds = extra cloud along the equator
+				Earth: {
+					land: 0.535,
+					forest: [0.15, 0.34, 0.13], desert: [0.76, 0.64, 0.44], desertLat: [10, 20, 32, 42],
+					mountain: [0.46, 0.41, 0.35], mountainHeight: [0.6, 0.72], mountainStrength: 0.6,
+					tundra: [0.46, 0.46, 0.4], tundraLat: [52, 62],
+					ice: [0.94, 0.96, 1], iceCapLat: 66,
+					shallow: [0.1, 0.33, 0.56], deep: [0.03, 0.1, 0.3],
+					seaIce: [0.92, 0.95, 1], seaIceLat: 74,
+					citiesLat: [55, 65],
+					cloudCover: [0.52, 0.72], equatorClouds: 0.3,
+				},
+
+				// Rust-red plains, darker regions, polar caps above northCapLat / southCapLat
+				Mars: { light: [0.82, 0.47, 0.27], dark: [0.46, 0.25, 0.15], cap: [0.95, 0.93, 0.9], northCapLat: 80, southCapLat: 77 },
+
+				// zone = pale body color; belts = main dark belts as [latitude, half-width]; minorBelts = [latitude, half-width, strength];
+				// equatorTint = strength of the warm equator color; spot = the Great Red Spot, with a pale collar around it
+				Jupiter: {
+					zone: [0.93, 0.88, 0.79],
+					belt: [0.68, 0.49, 0.36], belts: [[13, 5.5], [-14, 6]], beltStrength: 0.85,
+					minorBelt: [0.78, 0.65, 0.53], minorStrength: 0.38,
+					minorBelts: [[24, 3.5, 1], [-27, 3.5, 1], [35, 3, 0.8], [-38, 3, 0.8], [45, 3, 0.6], [-47, 3, 0.6]],
+					equator: [0.9, 0.78, 0.62], equatorTint: 0.12,
+					pole: [0.6, 0.58, 0.56], poleLat: [50, 70],
+					spot: { lat: -22, lon: 57.3, width: 14.9, height: 5.73, color: [0.8, 0.32, 0.2], collar: [0.97, 0.92, 0.84] },
+				},
+
+				// Soft golden bands and a blue-grey north pole
+				Saturn: { light: [0.94, 0.88, 0.71], dark: [0.86, 0.77, 0.58], bands: 13, pole: [0.55, 0.62, 0.66], poleLat: [70, 80] },
+
+				// Nearly featureless cyan with faint bands and a brighter north pole
+				Uranus: { color: [0.64, 0.85, 0.88], bands: 12, pole: [0.84, 0.95, 0.96], poleLat: [40, 70] },
+
+				// Blue bands, a dark storm spot, white cloud streaks between cloudLat [rise start, rise end, fall start, fall end]
+				Neptune: {
+					dark: [0.18, 0.32, 0.78], light: [0.3, 0.5, 0.93], bands: 9,
+					spot: { lat: -20, lon: 114.6, width: 12.6, height: 5.16, color: [0.08, 0.14, 0.42] },
+					clouds: [0.92, 0.95, 1], cloudLat: [15, 25, 45, 55],
+				},
+
+				// Reddish-tan ice, dark red-brown regions within darkLat of the equator (fading over [start, end]), and the heart (Tombaugh Regio):
+				// lat / lon = centre (-53, 255.8 is the point facing the Sun when the page loads in late 2026; it drifts about 2.4° of
+				// longitude a year as Pluto moves along its orbit), width / height = half-size (degrees); rotation = turn on the map (degrees; 180 because Pluto's
+				// 122.5° tilt puts its north pole at the bottom of the view, so this keeps the heart upright on screen);
+				// strength = how strongly its color shows (0-1); edge = softness of its outline (higher = softer)
+				Pluto: {
+					ice: [0.82, 0.56, 0.42], dark: [0.44, 0.19, 0.12], darkLat: [20, 35],
+					heart: { lat: -53, lon: 255.8, width: 25.8, height: 20.1, rotation: 180, color: [0.97, 0.93, 0.82], strength: 0.9, edge: 0.01 },
+					pole: [0.78, 0.66, 0.6], poleLat: [55, 75],
+				},
+
+				// Light highlands and darker maria ("seas")
+				Moon: { highlands: [0.74, 0.72, 0.69], maria: [0.36, 0.35, 0.34] },
+
+				// Sulfur-yellow volcanic moon: orange and white frost patches, dark volcanic spots, reddish-brown poles
+				Io: {
+					sulfur: [0.93, 0.86, 0.45], orange: [0.86, 0.56, 0.24], frost: [0.96, 0.94, 0.84], volcano: [0.24, 0.16, 0.1],
+					volcanoes: 0.7,    // noise level above which the dark volcanic spots appear (higher = fewer)
+					pole: [0.6, 0.44, 0.3], poleLat: [45, 80],
+				},
+
+				// Bright ice with tan patches, crossed by long reddish-brown cracks (lineae); crackWidth = how thick they are
+				Europa: { ice: [0.92, 0.9, 0.84], tan: [0.78, 0.66, 0.52], lineae: [0.58, 0.38, 0.26], crackWidth: 0.022 },
+
+				// Dark, old terrain and lighter grooved terrain, craters, frosty poles
+				Ganymede: { dark: [0.42, 0.38, 0.33], light: [0.72, 0.69, 0.64], frost: [0.86, 0.86, 0.86], poleLat: [55, 80] },
+
+				// Dark, heavily cratered surface with bright ice speckles
+				Callisto: { dark: [0.3, 0.27, 0.23], light: [0.42, 0.38, 0.32], speckles: [0.8, 0.78, 0.74] },
+
+				// Featureless orange haze with faint bands and a darker north polar hood
+				Titan: { haze: [0.88, 0.64, 0.32], dark: [0.74, 0.5, 0.24], bands: 4, pole: [0.66, 0.44, 0.24], poleLat: [50, 80] },
+			},
+		},
+	};
+})();
