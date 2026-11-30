@@ -25,7 +25,7 @@ This digital orrery was intended to show the current planetary positions and to 
 
 ## Live Demo
 
-You can view the simulation at [www.sharedigm.com/private/orrery](https://www.sharedigm.com/private/orrery).
+You can view the simulation at [https://sharedigm.com/private/orerry/](https://sharedigm.com/private/orerry/).
 
 ## License
 
