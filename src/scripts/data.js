@@ -82,7 +82,7 @@ const SOLAR_DATA = (() => {
 		},
 
 		// r: stylized radius (scene units; Mercury's orbit is at 62, so keep it well under that)
-		sun: { name: 'Sun', label: 'About', r: 40, glow: '#ffc768', url: 'https://science.nasa.gov/sun',
+		sun: { name: 'Sun', label: 'Sun', r: 40, glow: '#ffc768', url: 'https://science.nasa.gov/sun',
 			// Sunspots: lat / lon on the Sun's surface (degrees), size = radius as a fraction of the Sun's radius,
 			// group = spots with the same number appear, wander and disappear together.
 			// They turn with the Sun (rotationDays = one turn, in simulated days) and fade toward the edge of the disc.
