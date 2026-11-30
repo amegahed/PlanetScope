@@ -82,7 +82,7 @@ const SOLAR_DATA = (() => {
 		},
 
 		// r: stylized radius (scene units; Mercury's orbit is at 62, so keep it well under that)
-		sun: { name: 'Sun', label: 'About', r: 40, glow: '#ffc768', url: 'about',
+		sun: { name: 'Sun', label: 'About', r: 40, glow: '#ffc768', url: 'https://science.nasa.gov/sun',
 			// Sunspots: lat / lon on the Sun's surface (degrees), size = radius as a fraction of the Sun's radius,
 			// group = spots with the same number appear, wander and disappear together.
 			// They turn with the Sun (rotationDays = one turn, in simulated days) and fade toward the edge of the disc.
@@ -146,15 +146,15 @@ const SOLAR_DATA = (() => {
 		// rings: ring style (a key of the rings section below), ringOpacity: ring opacity multiplier (0 = invisible, 1 = full; defaults to 1), inc/node: orbit inclination and ascending node (Pluto only),
 		// url: page opened (in the same tab) when the body is clicked
 		planets: [
-			{ name: 'Mercury', label: 'Mercury', url: 'skills/software', a: 0.387, L0: 252.25, P: 87.969, r: 9.8, glow: '#d9c8b4' },
-			{ name: 'Venus', label: 'Venus', url: 'skills/ai', a: 0.723, L0: 181.98, P: 224.701, r: 12.9, glow: '#ffd892' },
-			{ name: 'Earth', label: 'Earth', url: 'skills/graphics', a: 1.0, L0: 100.46, P: 365.256, r: 13.2, glow: '#6cc0ff' },
-			{ name: 'Mars', label: 'Mars', url: 'skills/research', a: 1.524, L0: 355.45, P: 686.98, r: 11.3, glow: '#ff8a5c' },
-			{ name: 'Jupiter', label: 'Jupiter', url: 'skills/entrepreneurship', a: 5.203, L0: 34.40, P: 4332.59, r: 18.8, glow: '#f0c08c' },
-			{ name: 'Saturn', label: 'Saturn', url: 'skills/technical-writing', a: 9.537, L0: 49.94, P: 10759.22, r: 16.7, glow: '#f2d898', rings: 'saturn', ringOpacity: 0.5 },
-			{ name: 'Uranus', label: 'Uranus', url: 'skills/design', a: 19.19, L0: 313.23, P: 30688.5, r: 15.1, glow: '#9ee8ee', rings: 'uranus' },
-			{ name: 'Neptune', label: 'Neptune', url: 'skills/photography', a: 30.07, L0: 304.88, P: 60182, r: 14.9, glow: '#6d8dff' },
-			{ name: 'Pluto', label: 'Pluto', url: 'skills/writing', a: 39.48, L0: 238.93, P: 90560, r: 8.8, glow: '#e8cfae', inc: 17.1 * DEG, node: 110.3 * DEG },
+			{ name: 'Mercury', label: 'Mercury', url: 'https://science.nasa.gov/mercury', a: 0.387, L0: 252.25, P: 87.969, r: 9.8, glow: '#d9c8b4' },
+			{ name: 'Venus', label: 'Venus', url: 'https://science.nasa.gov/venus', a: 0.723, L0: 181.98, P: 224.701, r: 12.9, glow: '#ffd892' },
+			{ name: 'Earth', label: 'Earth', url: 'https://science.nasa.gov/earth', a: 1.0, L0: 100.46, P: 365.256, r: 13.2, glow: '#6cc0ff' },
+			{ name: 'Mars', label: 'Mars', url: 'https://science.nasa.gov/mars', a: 1.524, L0: 355.45, P: 686.98, r: 11.3, glow: '#ff8a5c' },
+			{ name: 'Jupiter', label: 'Jupiter', url: 'https://science.nasa.gov/jupiter', a: 5.203, L0: 34.40, P: 4332.59, r: 18.8, glow: '#f0c08c' },
+			{ name: 'Saturn', label: 'Saturn', url: 'https://science.nasa.gov/saturn', a: 9.537, L0: 49.94, P: 10759.22, r: 16.7, glow: '#f2d898', rings: 'saturn', ringOpacity: 0.5 },
+			{ name: 'Uranus', label: 'Uranus', url: 'https://science.nasa.gov/uranus', a: 19.19, L0: 313.23, P: 30688.5, r: 15.1, glow: '#9ee8ee', rings: 'uranus' },
+			{ name: 'Neptune', label: 'Neptune', url: 'https://science.nasa.gov/neptune', a: 30.07, L0: 304.88, P: 60182, r: 14.9, glow: '#6d8dff' },
+			{ name: 'Pluto', label: 'Pluto', url: 'https://science.nasa.gov/pluto', a: 39.48, L0: 238.93, P: 90560, r: 8.8, glow: '#e8cfae', inc: 17.1 * DEG, node: 110.3 * DEG },
 		],
 
 		// Compressed but proportioned spacing (scene units). Real distances span 100x (0.39 to 39.5 AU), too much to show with
