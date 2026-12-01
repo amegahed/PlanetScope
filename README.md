@@ -10,7 +10,7 @@ PlanetScope is a simulation of planetary positions, a digital ["orrery"](https:/
 ![Screen Shot](images/screen-shots/initial-view.png)
 *Initial View*
 
-![Screen Shot](images/screen-shots/close-up.png)
+![Screen Shot](images/screen-shots/close-up-view.png)
 *Close Up View*
 
 ![Screen Shot](images/screen-shots/info-view.png)
