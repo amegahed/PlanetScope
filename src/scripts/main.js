@@ -215,6 +215,8 @@
 	}
 	const CR_MERC = craterSet(SURF.craters.Mercury), CR_MOON = craterSet(SURF.craters.Moon), CR_MARS = craterSet(SURF.craters.Mars);
 	const CR_GANY = craterSet(SURF.craters.Ganymede), CR_CALL = craterSet(SURF.craters.Callisto);
+	const CR_MIRA = craterSet(SURF.craters.Miranda), CR_ARIE = craterSet(SURF.craters.Ariel), CR_UMBR = craterSet(SURF.craters.Umbriel);
+	const CR_TITA = craterSet(SURF.craters.Titania), CR_OBER = craterSet(SURF.craters.Oberon);
 
 	// One function per body. Each receives a point on the unit sphere (x, y, z) plus its latitude and longitude
 	// in radians, and returns { c: [r, g, b] } albedo color. Earth also returns e: [ocean shine, city lights, cloud cover].
@@ -404,6 +406,57 @@
 			const col = mix3(S.haze, S.dark, (0.5 + 0.5 * Math.sin(lat * S.bands + (w - 0.5) * 2)) * 0.35);
 			return { c: mix3(col, S.pole, smooth(S.poleLat[0], S.poleLat[1], lat / DEG) * 0.5) };
 		},
+
+		// Miranda: grey cratered ground with patches (coronae) of parallel grooves running in different directions
+		Miranda(x, y, z) {
+			const S = SB.Miranda, n = fbm(x * 2.5, y * 2.5, z * 2.5, 4, 111), patch = fbm(x * 1.5, y * 1.5, z * 1.5, 3, 112);
+			const g1 = 0.5 + 0.5 * Math.sin((x + 0.3 * n) * S.grooves), g2 = 0.5 + 0.5 * Math.sin((y - z + 0.3 * n) * S.grooves);
+			const grooves = patch > 0.5 ? g1 : g2, inCorona = smooth(0.38, 0.46, Math.abs(patch - 0.5) * 2 + 0.3);
+			let col = mix3(S.grey, S.dark, smooth(0.4, 0.7, n) * 0.5);
+			col = mix3(col, S.dark, grooves * inCorona * 0.55);
+			return { c: cratered(col, x, y, z, CR_MIRA) };
+		},
+
+		// Ariel: pale grey ice crossed by bright-floored canyons, lightly cratered
+		Ariel(x, y, z) {
+			const S = SB.Ariel, n = fbm(x * 3, y * 3, z * 3, 4, 113), l = fbm(x * 2.5, y * 2.5, z * 2.5, 4, 114);
+			const canyon = 1 - smooth(0, S.canyonWidth, Math.abs(l - 0.5));
+			const col = mix3(S.ice, S.shade, smooth(0.4, 0.7, n) * 0.6);
+			return { c: cratered(mix3(col, S.canyon, canyon * 0.85), x, y, z, CR_ARIE) };
+		},
+
+		// Umbriel: even dark grey, saturated with craters
+		Umbriel(x, y, z) {
+			const S = SB.Umbriel, n = fbm(x * 3, y * 3, z * 3, 4, 115);
+			return { c: cratered(mix3(S.dark, S.light, smooth(0.35, 0.7, n)), x, y, z, CR_UMBR) };
+		},
+
+		// Titania: faintly reddish grey with craters and long dark canyons
+		Titania(x, y, z) {
+			const S = SB.Titania, n = fbm(x * 2.5, y * 2.5, z * 2.5, 4, 116), l = fbm(x * 2, y * 2, z * 2, 4, 117);
+			const canyon = 1 - smooth(0, S.canyonWidth, Math.abs(l - 0.5));
+			const col = mix3(S.grey, S.red, smooth(0.4, 0.65, n));
+			return { c: cratered(mix3(col, S.canyon, canyon * 0.8), x, y, z, CR_TITA) };
+		},
+
+		// Oberon: reddish grey, heavily cratered, with dark patches
+		Oberon(x, y, z) {
+			const S = SB.Oberon, n = fbm(x * 2.5, y * 2.5, z * 2.5, 4, 118), p = fbm(x * 9, y * 9, z * 9, 3, 119);
+			let col = mix3(S.grey, S.red, smooth(0.4, 0.65, n));
+			col = mix3(col, S.patches, smooth(0.66, 0.74, p) * 0.8);
+			return { c: cratered(col, x, y, z, CR_OBER) };
+		},
+
+		// Triton: pinkish south polar cap with dark geyser streaks; bluish-grey dimpled "cantaloupe" terrain to the north
+		Triton(x, y, z, lat) {
+			const S = SB.Triton, n = fbm(x * 3, y * 3, z * 3, 4, 120), d = fbm(x * 16, y * 16, z * 16, 2, 121);
+			const edge = S.capLat + (n - 0.5) * 30, cap = 1 - smooth(edge - 4, edge + 4, lat / DEG);
+			const north = mix3(S.cantaloupe, S.dimples, smooth(0.45, 0.6, d));
+			let col = mix3(north, S.cap, cap);
+			const streak = fbm(x * 4, y * 4, z * 18, 3, 122);    // stretched noise: short dark streaks
+			col = mix3(col, S.streaks, smooth(0.64, 0.7, streak) * cap * 0.7);
+			return { c: col };
+		},
 	};
 
 	// Run a SURFACE function for every texel and store the results.
@@ -451,8 +504,11 @@
 	// so their orbit lies in its equator plane and the same face always points at the planet.
 	const MOONS = MOON_CFG.map(m => {
 		const parent = PLANETS.find(p => p.name === m.parent);
-		const sh = m.equatorial ? { ...m.shading, tilt: parent.sh.tilt } : m.shading;
-		return { ...m, parent, sh, r0: m.r, d0: m.distance, ...buildMap(SURFACE[m.name]) };
+		// Orbit plane: tilted about the world x axis like the planet's equator (equatorial), plus any inclination (degrees;
+		// over 90 makes the orbit run backwards); otherwise the orbital plane. Locked moons spin about the same axis.
+		const orbitTilt = m.equatorial ? parent.sh.tilt + (m.inclination || 0) * DEG : 0;
+		const sh = m.equatorial ? { ...m.shading, tilt: orbitTilt } : m.shading;
+		return { ...m, parent, sh, orbitTilt, r0: m.r, d0: m.distance, ...buildMap(SURFACE[m.name]) };
 	});
 
 	// ----- State -----
@@ -896,36 +952,70 @@
 	// 1 between radii a and b with soft edges of width w, 0 outside
 	const band = (rho, a, b, w) => smooth(a - w, a + w, rho) * (1 - smooth(b - w, b + w, rho));
 
-	// Opacity and color at radius rho for ring style r: sum of the bands, minus the gaps, with the color blended outward
+	// Smooth 1D noise (0-1) for irregular ring texture: random values at whole numbers, eased in between; ringNoise adds
+	// three octaves (each twice as fine and half as strong) for broad structure with finer detail
+	function noise1(x, seed) {
+		const h = i => { const s = Math.sin(i * 127.1 + seed * 311.7) * 43758.5453; return s - Math.floor(s); };
+		const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f);
+		return h(i) + (h(i + 1) - h(i)) * u;
+	}
+	const ringNoise = (x, seed) => (noise1(x, seed) + 0.5 * noise1(x * 2.03, seed + 1) + 0.25 * noise1(x * 4.07, seed + 2)) / 1.75;
+
+	// Optical depth tau from a face-on opacity (fraction of light blocked), for bands given as opacity
+	const opacityToTau = op => -Math.log(1 - Math.min(op, 0.999));
+
+	// Optical depth and color at radius rho for ring style r: sum of the bands' optical depths (each with its ringlet ripple),
+	// reduced in the gaps, with the color blended outward
 	function ringProfile(r, rho) {
-		let op = 0;
-		for (const b of r.bands) op += band(rho, b.inner, b.outer, b.edge) * (b.opacity + (b.ripple || 0) * Math.sin(rho * (b.rippleFreq || 0)));
-		for (const g of r.gaps) op *= 1 - g.depth * Math.exp(-(((rho - g.at) / g.width) ** 2));
+		let tau = 0;
+		for (const b of r.bands) {
+			let ripple = (b.ripple || 0) * Math.sin(rho * (b.rippleFreq || 0));
+			if (b.texture) ripple += b.texture.amount * 2 * (ringNoise(rho * b.texture.scale, b.texture.seed || 0) - 0.5);
+			const t = b.tau != null ? b.tau * (1 + ripple) : opacityToTau(Math.max(0, b.opacity + ripple));
+			tau += band(rho, b.inner, b.outer, b.edge) * Math.max(0, t);
+		}
+		for (const g of r.gaps) tau *= 1 - g.depth * Math.exp(-(((rho - g.at) / g.width) ** 2));
 		let c = r.color;
 		for (const cs of r.colorShifts) c = mix3(c, cs.color, smooth(cs.from, cs.to, rho));
-		return [op, c];
+		return [tau, c];
 	}
+	// Opacity of a ring with optical depth tau crossed at a slant: mu = sine of the angle between the line of sight (or
+	// sunlight) and the ring plane (1 = face-on). Light crosses 1/mu times as much ring, so it blocks more.
+	const slantOpacity = (tau, mu) => 1 - Math.exp(-tau / Math.max(mu, 0.01));
 
 	// RING_EXT = how far each ring system extends, in planet radii (sets the size of the offscreen ring canvas)
 	const RING_LUT = {}, RING_EXT = {};
 	for (const [kind, r] of Object.entries(RING_STYLES)) {
 		RING_EXT[kind] = r.extent;
-		// Overall opacity multiplier from data.js (ringOpacity on the planet with this ring style; defaults to 1)
+		// Overall optical depth multiplier from data.js (ringOpacity on the planet with this ring style; defaults to 1)
 		const scale = PLANETS.find(p => p.rings === kind)?.ringOpacity ?? 1;
-		const lut = new Float32Array(RING_LUT_N * 4);
+		const lut = new Float32Array(RING_LUT_N * 4);    // [optical depth (turned into opacity for the viewing angle when drawn), r, g, b]
 		for (let i = 0; i < RING_LUT_N; i++) {
-			const [op, c] = ringProfile(r, RING_MIN + (RING_MAX - RING_MIN) * i / (RING_LUT_N - 1));
-			lut[i * 4] = op * scale; lut[i * 4 + 1] = c[0]; lut[i * 4 + 2] = c[1]; lut[i * 4 + 3] = c[2];
+			const [tau, c] = ringProfile(r, RING_MIN + (RING_MAX - RING_MIN) * i / (RING_LUT_N - 1));
+			lut[i * 4] = tau * scale; lut[i * 4 + 1] = c[0]; lut[i * 4 + 2] = c[1]; lut[i * 4 + 3] = c[2];
 		}
 		RING_LUT[kind] = lut;
 	}
 
-	// Index of the [opacity, r, g, b] entry for radius rho
+	// Index of the [optical depth, r, g, b] entry for radius rho
 	const lutIndex = rho => Math.round((rho - RING_MIN) / (RING_MAX - RING_MIN) * (RING_LUT_N - 1)) * 4;
 
-	// Ring opacity at radius rho; also used to cast the rings' shadow onto the planet
-	function ringOpacity(kind, rho) {
-		return rho <= RING_MIN || rho >= RING_MAX ? 0 : RING_LUT[kind][lutIndex(rho)];
+	// Ring opacity at radius rho crossed at slant mu (see slantOpacity); used to cast the rings' shadow onto the planet
+	function ringOpacity(kind, rho, mu) {
+		return rho <= RING_MIN || rho >= RING_MAX ? 0 : slantOpacity(RING_LUT[kind][lutIndex(rho)], mu);
+	}
+
+	// Opacity lookup for one viewing slant mu, rebuilt only when the view's angle to the rings changes
+	const RING_VIEW = {};
+	function ringViewOpacity(kind, mu) {
+		let v = RING_VIEW[kind];
+		if (!v) v = RING_VIEW[kind] = { mu: -1, op: new Float32Array(RING_LUT_N) };
+		if (Math.abs(v.mu - mu) > 1e-4) {
+			const lut = RING_LUT[kind];
+			for (let i = 0; i < RING_LUT_N; i++) v.op[i] = slantOpacity(lut[i * 4], mu);
+			v.mu = mu;
+		}
+		return v.op;
 	}
 
 	// Each pixel's view ray is intersected with the ring plane. The hit point gives the ring radius (opacity, color),
@@ -953,6 +1043,7 @@
 			const lit = dot3(L, Nr), sunlit = lit * tn > 0, sunAng = Math.min(1, Math.abs(lit) * RING_LIGHT.sunAngleGain);
 			const { sunlitMin, unlit, unlitThin, shadow, shadowSoftness } = RING_LIGHT;
 			const Lx = L[0], Ly = L[1], Lz = L[2], px = 2 * ext / n;
+			const opv = ringViewOpacity(kind, Math.abs(tn));    // opacity at this viewing slant (more solid at shallow angles)
 			for (let j = 0; j < n; j++) {
 				const sy = -ext + (j + 0.5) * px;
 				for (let i = 0; i < n; i++) {
@@ -965,7 +1056,7 @@
 					const Pz = sx * RW[2] - sy * UW[2] + s * TW[2];
 					const rho = Math.sqrt(Px * Px + Py * Py + Pz * Pz);
 					if (rho <= RING_MIN || rho >= RING_MAX) continue;
-					const li = lutIndex(rho), op = lut[li];
+					const li = lutIndex(rho), op = opv[li >> 2];
 					if (op < 0.005) continue;
 					const bright = sunlit ? sunlitMin + (1 - sunlitMin) * sunAng : unlit + unlitThin * (1 - op);
 
@@ -1044,7 +1135,7 @@
 						const tt = -(nx * Nr[0] + ny * Nr[1] + nz * Nr[2]) / LN;
 						if (tt > 0) {
 							const hx = nx + tt * Lx, hy = ny + tt * Ly, hz = nz + tt * Lz;
-							diff *= 1 - ringShadow * ringOpacity(rk, Math.sqrt(hx * hx + hy * hy + hz * hz));
+							diff *= 1 - ringShadow * ringOpacity(rk, Math.sqrt(hx * hx + hy * hy + hz * hz), Math.abs(LN));    // sunlight crosses the rings at slant |LN|
 						}
 					}
 
@@ -1136,7 +1227,7 @@
 	function moonAt(m) {
 		const days = m.realSpeed ? state.days : state.moonDays;    // realSpeed moons keep true time; others use the capped moon clock
 		const th = m.phase * DEG + (days / m.orbitDays) * TAU, R = m.distance, p = m.parent;
-		const tilt = m.equatorial ? p.sh.tilt : 0, c = R * Math.cos(th), s = R * Math.sin(th);
+		const tilt = m.orbitTilt, c = R * Math.cos(th), s = R * Math.sin(th);
 		return { th, P: [p.x + c, p.y + s * Math.cos(tilt), p.z + s * Math.sin(tilt)] };
 	}
 

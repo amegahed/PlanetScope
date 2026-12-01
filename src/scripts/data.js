@@ -173,7 +173,7 @@ const SOLAR_DATA = (() => {
 		// a: semi-major axis (AU, real distance; kept for reference), L0: mean longitude at J2000 (deg),
 		// P: sidereal period (days), r: stylized radius (exaggerated size differences: Jupiter largest, Pluto smallest),
 		// km: true mean radius (km; used by the To scale option), glow: halo/label color,
-		// rings: ring style (a key of the rings section below), ringOpacity: ring opacity multiplier (0 = invisible, 1 = full; defaults to 1), inc/node: orbit inclination and ascending node (Pluto only),
+		// rings: ring style (a key of the rings section below), ringOpacity: multiplier on the rings' optical depth (0 = invisible, 1 = real; defaults to 1), inc/node: orbit inclination and ascending node (Pluto only),
 		// url: page opened (in the same tab) when the body is clicked; leave it out to show the body's information card instead (see info)
 		planets: [
 			{ name: 'Mercury', label: 'Mercury', url: null, a: 0.387, L0: 252.25, P: 87.969, r: 9.8, km: 2440, glow: '#d9c8b4' },
@@ -181,7 +181,7 @@ const SOLAR_DATA = (() => {
 			{ name: 'Earth', label: 'Earth', url: null, a: 1.0, L0: 100.46, P: 365.256, r: 13.2, km: 6371, glow: '#6cc0ff' },
 			{ name: 'Mars', label: 'Mars', url: null, a: 1.524, L0: 355.45, P: 686.98, r: 11.3, km: 3390, glow: '#ff8a5c' },
 			{ name: 'Jupiter', label: 'Jupiter', url: null, a: 5.203, L0: 34.40, P: 4332.59, r: 18.8, km: 69911, glow: '#f0c08c' },
-			{ name: 'Saturn', label: 'Saturn', url: null, a: 9.537, L0: 49.94, P: 10759.22, r: 16.7, km: 58232, glow: '#f2d898', rings: 'saturn', ringOpacity: 0.5 },
+			{ name: 'Saturn', label: 'Saturn', url: null, a: 9.537, L0: 49.94, P: 10759.22, r: 16.7, km: 58232, glow: '#f2d898', rings: 'saturn' },
 			{ name: 'Uranus', label: 'Uranus', url: null, a: 19.19, L0: 313.23, P: 30688.5, r: 15.1, km: 25362, glow: '#9ee8ee', rings: 'uranus' },
 			{ name: 'Neptune', label: 'Neptune', url: null, a: 30.07, L0: 304.88, P: 60182, r: 14.9, km: 24622, glow: '#6d8dff' },
 			{ name: 'Pluto', label: 'Pluto', url: null, a: 39.48, L0: 238.93, P: 90560, r: 8.8, km: 1188, glow: '#e8cfae', inc: 17.1 * DEG, node: 110.3 * DEG },
@@ -238,8 +238,16 @@ const SOLAR_DATA = (() => {
 
 		// Ring styles, referenced by a planet's rings field. All radii are in planet radii, measured from the planet's centre.
 		// extent: how far the ring system reaches (sets the size of the ring image; keep it just past the outermost band).
-		// bands: rings, each opaque from inner to outer with soft edges of width edge. opacity: base opacity (0-1);
-		//   ripple / rippleFreq (optional): adds ripple * sin(radius * rippleFreq) for fine ringlet streaks.
+		// bands: rings, each running from inner to outer with soft edges of width edge, and how much light they block, given either as
+		//   tau = optical depth (the real measure: a ring seen face-on blocks 1 - e^-tau of the light behind it, so 0.1 lets ~90%
+		//   through and 2.5 blocks ~92%) or as opacity = the fraction blocked when seen face-on (0-1).
+		//   Seen at a slant, light crosses more of the ring, so it looks more solid: the opacity drawn is 1 - e^(-tau / sin(angle)),
+		//   with angle = how steeply the view (or, for the rings' shadow on the planet, the sunlight) crosses the ring plane.
+		//   ripple / rippleFreq (optional): varies the band's optical depth by ripple * sin(radius * rippleFreq) (relative to tau;
+		//   to opacity for opacity bands) for fine ringlet streaks. These are evenly spaced, like a ringlet pattern.
+		//   texture (optional): irregular variation instead, like the uneven structure seen in photos: { amount, scale, seed }
+		//   varies the optical depth by up to about ±amount (relative), with features about 1 / scale planet radii across
+		//   (finer detail layered on top); seed picks the pattern.
 		// gaps: narrow dark lanes cut through the bands: at = radius, width = half-width, depth = fraction removed (0-1).
 		// color: RGB (0-1) at the inner edge; colorShifts: blend smoothly to color between radius from and radius to (applied in order).
 		// labelClearance (optional): extra space below the planet for its label, so it clears the rings (planet radii)
@@ -249,10 +257,12 @@ const SOLAR_DATA = (() => {
 				extent: 2.3,
 				labelClearance: 0.9,
 				bands: [
-					{ name: 'C ring', inner: 1.24, outer: 1.53, edge: 0.01, opacity: 0.5, ripple: 0.06, rippleFreq: 80 },
-					{ name: 'B ring', inner: 1.53, outer: 1.95, edge: 0.01, opacity: 1, ripple: 0.12, rippleFreq: 110 },
-					{ name: 'Cassini Division', inner: 1.95, outer: 2.03, edge: 0.1, opacity: 0.1 },
-					{ name: 'A ring', inner: 2.03, outer: 2.27, edge: 0.008, opacity: 0.75, ripple: 0.07, rippleFreq: 90 },
+					// Real optical depths (approximate, Voyager / Cassini): the C ring and Cassini Division are mostly see-through,
+					// the B ring nearly opaque (thicker still in its core), the A ring in between
+					{ name: 'C ring', inner: 1.24, outer: 1.53, edge: 0.01, tau: 0.1, ripple: 0.4, rippleFreq: 80 },
+					{ name: 'B ring', inner: 1.53, outer: 1.95, edge: 0.01, tau: 1, texture: { amount: 0.35, scale: 30, seed: 7 } },
+					{ name: 'Cassini Division', inner: 1.95, outer: 2.03, edge: 0.1, tau: 0.1 },
+					{ name: 'A ring', inner: 2.03, outer: 2.27, edge: 0.008, tau: 0.6, ripple: 0.15, rippleFreq: 90 },
 				],
 				gaps: [
 					{ name: 'Encke gap', at: 2.214, width: 0.005, depth: 0.85 },
@@ -348,6 +358,8 @@ const SOLAR_DATA = (() => {
 		// r = radius (scene units); minPixels = smallest drawn radius (pixels);
 		// realSpeed = true to move at the true simulated speed, ignoring controls.maxMoonSpeed; false to use the capped moon clock;
 		// equatorial = orbits in the planet's equator plane (true: tilts with the planet, like its rings) or the orbital plane (false);
+		// inclination = optional tilt of the orbit away from the planet's equator (degrees, about the same axis as the planet's tilt;
+		// over 90 = the moon orbits backwards, like Triton); a moon with an inclination orbits its planet's equator plane tilted by it;
 		// shading = as in the shading section above (tilt is ignored for equatorial moons: they share the planet's tilt, so they stay
 		// tidally locked, always showing the planet the same face)
 		moons: [
@@ -367,6 +379,24 @@ const SOLAR_DATA = (() => {
 			// Saturn's largest moon, wrapped in thick orange haze; it orbits outside the rings, in their plane
 			{ name: 'Titan', parent: 'Saturn', orbitDays: 15.945, phase: 15, distance: 46, r: 2.5, km: 2575, minPixels: 1.8, equatorial: true, realSpeed: true,
 				shading: { spin: 0, limb: 0.3, atmo: [1, 0.72, 0.38], atmoK: 0.6 } },
+
+			// Uranus's five large moons. They orbit in its equator plane, so they share its extreme tilt (97.8°) and circle it
+			// almost at right angles to its orbit. Distances are stylized (outside the rings); periods are real.
+			{ name: 'Miranda', parent: 'Uranus', orbitDays: 1.413, phase: 40, distance: 31, r: 0.8, km: 236, minPixels: 1, equatorial: true, realSpeed: true,
+				shading: { spin: 0, limb: 0.08, atmo: null, atmoK: 0 } },
+			{ name: 'Ariel', parent: 'Uranus', orbitDays: 2.520, phase: 150, distance: 35, r: 1.25, km: 579, minPixels: 1.2, equatorial: true, realSpeed: true,
+				shading: { spin: 0, limb: 0.08, atmo: null, atmoK: 0 } },
+			{ name: 'Umbriel', parent: 'Uranus', orbitDays: 4.144, phase: 260, distance: 39, r: 1.25, km: 585, minPixels: 1.2, equatorial: true, realSpeed: true,
+				shading: { spin: 0, limb: 0.08, atmo: null, atmoK: 0 } },
+			{ name: 'Titania', parent: 'Uranus', orbitDays: 8.706, phase: 10, distance: 45, r: 1.5, km: 789, minPixels: 1.3, equatorial: true, realSpeed: true,
+				shading: { spin: 0, limb: 0.08, atmo: null, atmoK: 0 } },
+			{ name: 'Oberon', parent: 'Uranus', orbitDays: 13.463, phase: 200, distance: 51, r: 1.45, km: 761, minPixels: 1.3, equatorial: true, realSpeed: true,
+				shading: { spin: 0, limb: 0.08, atmo: null, atmoK: 0 } },
+
+			// Neptune's largest moon, probably a captured Kuiper Belt object: it orbits backwards (retrograde), tilted 157° to
+			// Neptune's equator
+			{ name: 'Triton', parent: 'Neptune', orbitDays: 5.877, phase: 300, distance: 30, r: 2.0, km: 1353, minPixels: 1.5, equatorial: true, inclination: 157, realSpeed: true,
+				shading: { spin: 0, limb: 0.12, atmo: [0.75, 0.85, 1], atmoK: 0.08 } },
 		],
 
 		// Planet and moon lighting.
@@ -404,6 +434,11 @@ const SOLAR_DATA = (() => {
 				Mars: { seed: 37, count: 25, minRadius: 0.02, maxRadius: 0.08 },
 				Ganymede: { seed: 41, count: 45, minRadius: 0.02, maxRadius: 0.12 },
 				Callisto: { seed: 53, count: 140, minRadius: 0.02, maxRadius: 0.14 },
+				Miranda: { seed: 61, count: 30, minRadius: 0.03, maxRadius: 0.12 },
+				Ariel: { seed: 67, count: 35, minRadius: 0.02, maxRadius: 0.1 },
+				Umbriel: { seed: 71, count: 110, minRadius: 0.025, maxRadius: 0.15 },
+				Titania: { seed: 79, count: 70, minRadius: 0.02, maxRadius: 0.13 },
+				Oberon: { seed: 83, count: 120, minRadius: 0.025, maxRadius: 0.15 },
 			},
 			craterLook: { floor: 0.78, floorRise: 0.12, rim: 1.12, rimStart: 0.85, rimEnd: 1.2 },
 
@@ -493,6 +528,25 @@ const SOLAR_DATA = (() => {
 
 				// Featureless orange haze with faint bands and a darker north polar hood
 				Titan: { haze: [0.88, 0.64, 0.32], dark: [0.74, 0.5, 0.24], bands: 4, pole: [0.66, 0.44, 0.24], poleLat: [50, 80] },
+
+				// Grey ice with patches of parallel grooves and ridges (coronae) cutting across older cratered ground
+				Miranda: { grey: [0.66, 0.65, 0.63], dark: [0.4, 0.39, 0.38], grooves: 18 },
+
+				// The brightest of Uranus's moons: pale grey ice crossed by bright-floored canyons, few craters
+				Ariel: { ice: [0.76, 0.75, 0.73], shade: [0.58, 0.57, 0.55], canyon: [0.88, 0.88, 0.86], canyonWidth: 0.018 },
+
+				// The darkest: an even charcoal-grey surface saturated with craters
+				Umbriel: { dark: [0.3, 0.29, 0.28], light: [0.38, 0.37, 0.35] },
+
+				// Grey with a faint reddish tint, craters and long dark canyons
+				Titania: { grey: [0.6, 0.57, 0.54], red: [0.56, 0.5, 0.46], canyon: [0.36, 0.34, 0.32], canyonWidth: 0.014 },
+
+				// Reddish grey, heavily cratered, with dark patches on crater floors
+				Oberon: { grey: [0.5, 0.46, 0.43], red: [0.52, 0.42, 0.36], patches: [0.26, 0.23, 0.21] },
+
+				// Pinkish south polar cap of nitrogen ice with dark streaks from geysers; bluish-grey "cantaloupe" terrain to the north.
+				// capLat = latitude (degrees) where the cap ends (it reaches up to here from the south pole, with a ragged edge)
+				Triton: { cap: [0.88, 0.78, 0.72], cantaloupe: [0.66, 0.7, 0.7], dimples: [0.56, 0.6, 0.62], streaks: [0.42, 0.34, 0.3], capLat: -5 },
 			},
 		},
 	};
