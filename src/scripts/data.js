@@ -15,7 +15,7 @@ const SOLAR_DATA = (() => {
 		// minTilt / maxTilt = how far dragging can tilt the camera below / above the orbital plane (degrees; keep inside -90..90).
 		view: {
 			azimuth: 30, tilt: 25, zoom: 1,
-			distance: 2800,
+			distance: 2000,
 			minZoom: 0.5, maxZoom: 10,
 			minTilt: -90, maxTilt: 90,
 			// Fitting the system to the screen: fitPadding = extra room past Pluto's orbit (scene units);

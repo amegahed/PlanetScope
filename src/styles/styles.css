@@ -23,7 +23,7 @@
 
 	--font-brand: 'Orbitron', system-ui, sans-serif;    /* the header's "PlanetScope" */
 	--font-body: system-ui, sans-serif;
-	--gutter: 24px;
+	--gutter: 10px;
 	color-scheme: dark;
 }
 
@@ -67,8 +67,7 @@ body {
 	align-items: center;
 	justify-content: space-between;
 	gap: 16px;
-	padding: 10px var(--gutter);
-	padding-top: max(10px, env(safe-area-inset-top));
+	padding: 5px 10px;
 	background: color-mix(in srgb, var(--bg) 85%, transparent);
 	border-bottom: 1px solid var(--border);
 	backdrop-filter: saturate(1.6) blur(12px);
@@ -125,11 +124,6 @@ body {
 .theme-toggle .icon-moon { display: none; }
 :root[data-theme="light"] .theme-toggle .icon-sun { display: none; }
 :root[data-theme="light"] .theme-toggle .icon-moon { display: block; }
-
-@media (max-width: 560px) {
-	:root { --gutter: 16px; }
-	.site-header .brand-name { font-size: 1.1rem; }
-}
 
 /* Solar system (orrery) filling the home page's main area, between the header and footer. */
 .orrery-main,
@@ -221,6 +215,21 @@ body {
 .orrery .speed output { font-family: var(--font-body); color: var(--text); min-width: 10ch; font-variant-numeric: tabular-nums; }
 .orrery .date { font: 500 0.9rem var(--font-body); color: var(--text); min-width: 11ch; text-align: center; font-variant-numeric: tabular-nums; padding-left: 6px; }
 .orrery input[type="range"] { width: 130px; accent-color: var(--primary); margin: 0; }
+
+/* Center selector: same label style as Speed, the select styled like the bar's buttons */
+.orrery .center-on { display: flex; align-items: center; gap: 8px; font: 0.8rem var(--font-body); color: var(--text-muted); margin: 0; }
+.orrery .center-on select {
+	font: 600 0.95rem/1 var(--font-body); color: var(--primary); background-color: transparent;
+	border: 1px solid var(--border); border-radius: 999px; padding: 0.45rem 2rem 0.45rem 0.7rem; cursor: pointer; margin: 0;
+	/* Our own caret (the native one ignores padding): a small chevron in the text color, 12px in from the right border */
+	-webkit-appearance: none; appearance: none;
+	background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+	background-position: calc(100% - 17px) 55%, calc(100% - 12px) 55%;
+	background-size: 5px 5px;
+	background-repeat: no-repeat;
+}
+.orrery .center-on select:hover { background-color: var(--bg-alt); color: var(--secondary-text); }
+.orrery .center-on option { color: var(--text); background: var(--bg); }
 .orrery .bar button.hide { color: var(--text-muted); }
 .orrery .bar button.hide:hover { color: var(--secondary-text); }
 
@@ -233,7 +242,7 @@ body {
 	backdrop-filter: saturate(1.6) blur(12px); -webkit-backdrop-filter: saturate(1.6) blur(12px);
 }
 .orrery .show-hud:hover { background: var(--bg-alt); color: var(--secondary-text); }
-.orrery button:focus-visible, .orrery input:focus-visible, .orrery canvas:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.orrery button:focus-visible, .orrery input:focus-visible, .orrery select:focus-visible, .orrery canvas:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .orrery canvas:focus-visible { outline-offset: -2px; }
 
 /* Before main.js has run (it adds .hud-ready), show the controls' default state so they don't flash:

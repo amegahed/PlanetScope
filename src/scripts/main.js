@@ -443,12 +443,17 @@
 	}
 
 	const state = { days: nowDays(), spinDays: 0, moonDays: nowDays(), coronaDays: 0, playing: loadFlag('orrery.playing', !reduced), speed: 7, labels: loadFlag('orrery.labels', true),
-		az: DEFAULT_VIEW.az, el: DEFAULT_VIEW.el, zoom: DEFAULT_VIEW.zoom, hover: null };
+		az: DEFAULT_VIEW.az, el: DEFAULT_VIEW.el, zoom: DEFAULT_VIEW.zoom, hover: null, center: null };
 
 	// ----- Camera and projection -----
 	// W/H = canvas size in CSS pixels, dpr = device pixel ratio (capped at render.maxPixelRatio for speed),
-	// scale = scene units -> pixels, (cx, cy) = screen position of the Sun
+	// scale = scene units -> pixels, (cx, cy) = screen position of the view center
 	let W = 0, H = 0, dpr = 1, scale = 1, cx = 0, cy = 0;
+
+	// World point drawn at the middle of the screen: the Sun (origin) or the body picked in the Center selector.
+	// When the choice changes, the view glides from the old center (centerFrom) to the new body over CENTER_GLIDE seconds.
+	const CENTER_GLIDE = 0.8;
+	let O = [0, 0, 0], centerFrom = null, centerT0 = 0;
 
 	// Height of the site header in CSS pixels; the scene's center is raised by half of it
 	let headerH = 0;
@@ -486,6 +491,7 @@
 	// Project a world point to the screen with simple perspective.
 	// Returns screen x/y, k (pixels per scene unit at that depth) and depth (larger = farther away, used to sort drawing order).
 	function proj(x, y, z) {
+		x -= O[0]; y -= O[1]; z -= O[2];
 		const x1 = x * ca - y * sa, y1 = x * sa + y * ca;
 		const depth = D + y1 * ce - z * se;
 		const up = y1 * se + z * ce;
@@ -1016,6 +1022,22 @@
 		return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
 	}
 
+	// Move the view center to the chosen body (planet positions must be current), easing in after a change of body
+	function updateCenter(t) {
+		const c = state.center, T = c ? [c.x, c.y, c.z] : [0, 0, 0];
+		if (centerFrom) {
+			const u = reduced ? 1 : clamp((t - centerT0) / CENTER_GLIDE, 0, 1), e = u * u * (3 - 2 * u);
+			O = T.map((v, i) => centerFrom[i] + (v - centerFrom[i]) * e);
+			if (u >= 1) centerFrom = null;
+		} else O = T;
+	}
+	function setCenter(body) {
+		if (body === state.center) return;
+		centerFrom = O.slice(); centerT0 = performance.now() / 1000;
+		state.center = body;
+		centerSel.value = body ? body.name : '';
+	}
+
 	// Draw one complete frame. t = real time in seconds (drives twinkle, pulse and spin).
 	function render(t) {
 		camera();
@@ -1039,8 +1061,9 @@
 		for (const p of PLANETS) {
 			p.theta = angleAt(p, state.days);
 			[p.x, p.y, p.z] = orbitPos(p, p.theta);
-			p.q = proj(p.x, p.y, p.z);
 		}
+		updateCenter(t);
+		for (const p of PLANETS) p.q = proj(p.x, p.y, p.z);
 		PLANETS.forEach(drawOrbit);
 		drawCometTrack();
 
@@ -1284,7 +1307,12 @@
 	labelsBtn.setAttribute('aria-pressed', state.labels);
 	labelsBtn.addEventListener('click', () => { state.labels = !state.labels; saveFlag('orrery.labels', state.labels); labelsBtn.setAttribute('aria-pressed', state.labels); });
 	document.getElementById('today').addEventListener('click', () => { state.days = state.moonDays = nowDays(); });
-	document.getElementById('reset').addEventListener('click', () => { Object.assign(state, DEFAULT_VIEW); });
+	document.getElementById('reset').addEventListener('click', () => { Object.assign(state, DEFAULT_VIEW); setCenter(null); });
+
+	// Center selector: the Sun (value '') or any planet
+	const centerSel = document.getElementById('centerOn');
+	for (const b of [SUN, ...PLANETS]) centerSel.add(new Option(b.label || b.name, b === SUN ? '' : b.name));
+	centerSel.addEventListener('change', () => setCenter(PLANETS.find(p => p.name === centerSel.value) || null));
 
 	// Hit-test: the body whose label is under the pointer, else the nearest planet or Sun within its radius + controls.hitMargin px, or null
 	// Labels are drawn on top, so a pointer over a label picks that label's body first.
@@ -1382,7 +1410,7 @@
 
 	// Keyboard (while focus is inside the scene): Space toggles play/pause, H hides or shows the controls
 	canvas.closest('.orrery').addEventListener('keydown', e => {
-		if (e.target.tagName === 'INPUT') return;
+		if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
 		if (e.code === 'Space' && e.target === canvas) { e.preventDefault(); playBtn.click(); }
 		if (e.key === 'h' || e.key === 'H') setHud(bar.hidden);
 	});
