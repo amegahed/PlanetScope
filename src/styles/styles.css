@@ -1,3 +1,12 @@
+/* Fonts, served from src/fonts (SIL Open Font License; see the OFL-*.txt files there). Latin characters only. */
+@font-face {
+	font-family: 'Orbitron';
+	src: url('../fonts/orbitron-latin-700-normal.woff2') format('woff2');
+	font-weight: 700;
+	font-style: normal;
+	font-display: swap;
+}
+
 :root {
 	--primary: #7f9bff;
 	--primary-strong: #a9bcff;
@@ -11,16 +20,115 @@
 	--text-muted: #a3acc2;
 	--border: #263252;
 	--on-accent: #0e1320;
+
+	--font-brand: 'Orbitron', system-ui, sans-serif;    /* the header's "PlanetScope" */
+	--font-body: system-ui, sans-serif;
+	--gutter: 24px;
+	color-scheme: dark;
 }
 
-body, .orrery {
-	position: absolute;
-	width: 100%;
+/* Light theme (set on <html> by theme.js) */
+:root[data-theme="light"] {
+	--primary: #3d5cc4;
+	--primary-strong: #2c4499;
+	--secondary: #e06a1b;
+	--secondary-text: #b9530c;
+	--bg: #f6f7fb;
+	--bg-alt: #e7eaf3;
+	--surface: #ffffff;
+	--text: #161c2e;
+	--text-muted: #586180;
+	--border: #d4d9e6;
+	--on-accent: #ffffff;
+	color-scheme: light;
+}
+
+html, body {
 	height: 100%;
-	background: black;
-	font-family: sans-serif;
+	margin: 0;
+	padding: 0;
+}
+
+/* Header on top, the solar system fills the rest of the window */
+body {
+	display: flex;
+	flex-direction: column;
+	background: var(--bg);
+	color: var(--text);
+	font-family: var(--font-body);
+	overflow: hidden;
+}
+
+/* ----- Site header ----- */
+.site-header {
+	position: relative;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	padding: 10px var(--gutter);
+	padding-top: max(10px, env(safe-area-inset-top));
+	background: color-mix(in srgb, var(--bg) 85%, transparent);
+	border-bottom: 1px solid var(--border);
+	backdrop-filter: saturate(1.6) blur(12px);
+	-webkit-backdrop-filter: saturate(1.6) blur(12px);
+}
+.site-header .brand {
+	display: flex;
+	align-items: center;
+	text-decoration: none;
+	border-radius: 8px;
+}
+.site-header .brand-logo { display: block; width: 32px; height: 32px; }
+.site-header .brand-name {
+	font: 700 1.5rem/1 var(--font-brand);
+	letter-spacing: 0.04em;
+}
+.brand-logo + .brand-name {
+	margin-left: 10px;
+}
+.site-header .brand-name.primary {
+	color: var(--primary);
+}
+.site-header .brand-name.secondary {
+	color: var(--secondary);
+}
+.site-header .brand:hover .brand-name { color: var(--secondary-text); }
+
+/* Icon buttons: no border, primary color, a soft background and secondary color on hover (same as the control bar's buttons) */
+.icon-button {
+	display: inline-grid;
+	place-items: center;
+	width: 40px;
+	height: 40px;
 	padding: 0;
 	margin: 0;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	color: var(--primary);
+	cursor: pointer;
+}
+.icon-button:hover { background: var(--bg-alt); color: var(--secondary-text); }
+.site-header a:focus-visible, .icon-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+.header-actions { display: flex; align-items: center; gap: 4px; }
+.icon-button[hidden] { display: none; }
+
+/* Fullscreen button: the expand icon normally, the collapse icon while in full screen */
+.fullscreen-toggle .icon-collapse { display: none; }
+:root.is-fullscreen .fullscreen-toggle .icon-expand { display: none; }
+:root.is-fullscreen .fullscreen-toggle .icon-collapse { display: block; }
+
+/* Show the moon in light mode (switch to dark) and the sun in dark mode (switch to light) */
+.theme-toggle .icon-moon { display: none; }
+:root[data-theme="light"] .theme-toggle .icon-sun { display: none; }
+:root[data-theme="light"] .theme-toggle .icon-moon { display: block; }
+
+@media (max-width: 560px) {
+	:root { --gutter: 16px; }
+	.site-header .brand-name { font-size: 1.1rem; }
 }
 
 /* Solar system (orrery) filling the home page's main area, between the header and footer. */
@@ -28,8 +136,9 @@ body, .orrery {
 .orrery-page {
 	display: flex;
 	flex-direction: column;
+	flex: 1;
+	min-height: 0;
 }
-.orrery-page { flex: 1; }
 
 /* Solar system (orrery) embedded on the home page. Adapted from the standalone full-screen version:
    everything is scoped to .orrery, and the canvas and control bar are positioned inside the box instead of the viewport.
@@ -44,10 +153,31 @@ body, .orrery {
 	flex: 1;
 	min-height: 200px;    /* low enough for phones held sideways, so the scene fits below the header without scrolling */
 	overflow: hidden;
-	background: var(--bg);    /* the page's background color (follows the light / dark theme) */
+	/* Scene colors, read each frame by main.js (readSceneColors and the label colors); light theme values below */
+	--space: #0e1320;                          /* sky */
+	--scene-label: #7f9bff;                    /* planet labels (see SOLAR_DATA.labels in data.js) */
+	--scene-label-hover: #ff8a3d;              /* hovered planet labels and the Sun's label */
+	--scene-star: rgb(220, 228, 255);
+	--scene-star-opacity: 1;
+	--scene-orbit: rgba(150, 165, 220, 0.16);
+	--scene-belt: rgb(196, 182, 160);
+	--scene-glow-blend: lighter;               /* glows add light on the dark sky */
+	background: var(--space);
 	color: var(--ink);
-	color-scheme: dark;
 	-webkit-font-smoothing: antialiased;
+}
+/* Light theme: a pale sky with faint slate "stars", darker orbit lines and rocks, and glows painted normally
+   (adding light would wash out to white on a light background) */
+:root[data-theme="light"] .orrery {
+	--space: var(--bg);
+	--ink: var(--text);
+	--scene-label: var(--primary);
+	--scene-label-hover: var(--secondary-text);
+	--scene-star: rgb(110, 125, 170);
+	--scene-star-opacity: 0.45;
+	--scene-orbit: rgba(60, 80, 150, 0.22);
+	--scene-belt: rgb(135, 115, 90);
+	--scene-glow-blend: source-over;
 }
 .orrery *, .orrery *::before, .orrery *::after { box-sizing: border-box; }
 .orrery [hidden] { display: none !important; }
@@ -96,8 +226,11 @@ body, .orrery {
 
 /* Same look as the control bar's buttons: no border, primary text, a soft background and secondary text on hover */
 .orrery .show-hud {
-	font: 600 0.95rem/1 var(--font-body);    /* same as the header links */ color: var(--primary); background: transparent;
-	border: 0; border-radius: 999px; padding: 0.6rem 0.9rem; cursor: pointer; margin: 0;
+	font: 600 0.95rem/1 var(--font-body);    /* same as the header links */ color: var(--primary);
+	border-radius: 999px; padding: 0.6rem 0.9rem; cursor: pointer; margin: 0;
+	/* same background as the control bar, so it reads over the dark scene in both themes */
+	background: color-mix(in srgb, var(--bg) 85%, transparent); border: 1px solid var(--border);
+	backdrop-filter: saturate(1.6) blur(12px); -webkit-backdrop-filter: saturate(1.6) blur(12px);
 }
 .orrery .show-hud:hover { background: var(--bg-alt); color: var(--secondary-text); }
 .orrery button:focus-visible, .orrery input:focus-visible, .orrery canvas:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }

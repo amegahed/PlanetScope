@@ -61,7 +61,7 @@
 	// (Kepler's third law: P ∝ a^1.5) and, scaled linearly between Mars's and Jupiter's stylized orbits, where it's drawn;
 	// plus a small vertical scatter, size and opacity
 	const BELT_CFG = SOLAR_DATA.belt;
-	const BELT_COLOR = BELT_CFG.color.join(',');
+	let BELT_COLOR = BELT_CFG.color.join(',');    // follows the theme (see readSceneColors)
 	// Real distance (AU) -> stylized scene distance, interpolating linearly between the planets' real distances and their
 	// orbitRadius values (from the Sun at 0 out to Pluto; beyond Pluto it continues at the Neptune-Pluto rate).
 	// Exact at every planet's orbit; used for the asteroid belt.
@@ -106,7 +106,8 @@
 
 	// Background stars (SOLAR_DATA.stars) in screen-fraction coordinates; a few are larger. ph/tw set each star's twinkle phase and rate.
 	const lerp = (a, b, t) => a + (b - a) * t;
-	const STAR_COLOR = STAR.color.join(',');
+	// Star color and brightness follow the theme (see readSceneColors); data.js has the dark-theme defaults
+	let STAR_COLOR = STAR.color.join(','), starAlpha = 1;
 	const STARS = Array.from({ length: STAR.count }, () => ({ x: rand(), y: rand(),
 		s: rand() < STAR.bigFraction ? lerp(...STAR.bigSize, rand()) : lerp(...STAR.size, rand()),
 		o: lerp(...STAR.opacity, rand()), ph: rand() * TAU, tw: lerp(...STAR.twinkleRate, rand()) }));
@@ -499,7 +500,7 @@
 	// Starfield with a gentle twinkle
 	function drawStars(t) {
 		for (const s of STARS) {
-			const o = s.o * (1 - STAR.twinkle + STAR.twinkle * Math.sin(t * s.tw + s.ph));
+			const o = s.o * starAlpha * (1 - STAR.twinkle + STAR.twinkle * Math.sin(t * s.tw + s.ph));
 			ctx.fillStyle = `rgba(${STAR_COLOR},${o})`;
 			ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.s, 0, TAU); ctx.fill();
 		}
@@ -513,7 +514,7 @@
 			const th = i / ORB.segments * TAU, q = proj(...orbitPos(p, th));
 			i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y);
 		}
-		ctx.strokeStyle = sel ? hexA(p.glow, ORB.hoverOpacity) : ORB.color;
+		ctx.strokeStyle = sel ? hexA(p.glow, ORB.hoverOpacity) : orbitColor;
 		ctx.lineWidth = sel ? ORB.hoverWidth : ORB.width;
 		ctx.stroke();
 
@@ -613,7 +614,7 @@
 	// t = the corona's clock in simulated days (state.coronaDays): it follows the speed slider and stops when paused.
 	function drawCorona(X, Y, r, t, hl) {
 		if (!corona) return;
-		const col = corona.col, base = hl ? ST.hoverOpacity : ST.opacity, blend = ST.blend || 'lighter';
+		const col = corona.col, base = hl ? ST.hoverOpacity : ST.opacity, blend = glowBlend || ST.blend || 'lighter';
 		ctx.save();
 		ctx.globalCompositeOperation = blend;
 		for (const ray of corona.rays) {
@@ -997,6 +998,18 @@
 		}
 	}
 
+	// Scene colors that change with the light / dark theme, read each frame from the scene's CSS variables (styles.css, .orrery).
+	// Any variable that's missing keeps the data.js default (the dark look).
+	let orbitColor = ORB.color, glowBlend = null;
+	function readSceneColors(css) {
+		const v = name => css.getPropertyValue(name).trim();
+		STAR_COLOR = cssRGB(v('--scene-star')) || STAR.color.join(',');
+		starAlpha = parseFloat(v('--scene-star-opacity')) || 1;
+		BELT_COLOR = cssRGB(v('--scene-belt')) || BELT_CFG.color.join(',');
+		orbitColor = v('--scene-orbit') || ORB.color;
+		glowBlend = v('--scene-glow-blend') || null;    // 'lighter' adds light (dark sky); 'source-over' paints normally (light sky)
+	}
+
 	// '#rrggbb' + alpha -> 'rgba(...)' string
 	function hexA(hex, a) {
 		const n = parseInt(hex.slice(1), 16);
@@ -1014,6 +1027,7 @@
 		const css = getComputedStyle(stage);
 		labelColors.normal = css.getPropertyValue(LABEL.colorVar).trim() || labelColors.normal;
 		labelColors.hover = css.getPropertyValue(LABEL.hoverColorVar).trim() || labelColors.hover;
+		readSceneColors(css);
 		updateCoronaColor(css);
 		if (sizeRef && LABEL.matchControls) {
 			const bs = getComputedStyle(sizeRef);

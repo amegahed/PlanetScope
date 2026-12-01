@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -10 260 260" role="img" aria-label="Abe Megahed">
+	<title>Abe Megahed</title>
+
+	<circle cx="120" cy="120" r="50" fill="darkorange" stroke="darkorange" stroke-width="10"/>
+
+	<circle cx="120" cy="120" r="75" fill="none" stroke="#3d5cc4" stroke-width="10" />
+
+	<circle cx="120" cy="120" r="100" fill="none" stroke="#3d5cc4" stroke-width="10" />
+
+	<circle cx="120" cy="120" r="125" fill="none" stroke="#3d5cc4" stroke-width="10" />
+</svg>
