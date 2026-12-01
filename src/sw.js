@@ -3,7 +3,7 @@
 // first, so a new deploy shows up straight away, with the fresh copy saved; only when the network fails is the saved copy
 // used. Other sites' requests (e.g. links) aren't touched. If you add a file the app needs, add it to APP_FILES too;
 // change VERSION to clear out the old saved copies.
-const VERSION = 'planetscope-v1';
+const VERSION = 'planetscope-v2';
 const APP_FILES = [
 	'./',
 	'index.html',
@@ -13,7 +13,19 @@ const APP_FILES = [
 	'scripts/theme.js',
 	'scripts/data.js',
 	'scripts/stars.js',
-	'scripts/main.js',
+	'scripts/orrery/setup.js',
+	'scripts/orrery/surfaces.js',
+	'scripts/orrery/bodies.js',
+	'scripts/orrery/view.js',
+	'scripts/orrery/draw.js',
+	'scripts/orrery/rings.js',
+	'scripts/orrery/render.js',
+	'scripts/orrery/comet.js',
+	'scripts/orrery/loop.js',
+	'scripts/orrery/controls.js',
+	'scripts/orrery/share.js',
+	'scripts/orrery/info.js',
+	'scripts/orrery/input.js',
 	'scripts/fullscreen.js',
 	'scripts/about.js',
 	'fonts/orbitron-latin-700-normal.woff2',
