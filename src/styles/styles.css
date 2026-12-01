@@ -810,14 +810,15 @@ a.icon-button {
 
 .orrery button:focus-visible,
 .orrery input:focus-visible,
-.orrery select:focus-visible,
-.orrery canvas:focus-visible {
+.orrery select:focus-visible {
 	outline: 2px solid var(--primary);
 	outline-offset: 2px;
 }
 
+/* The scene takes keyboard focus (Space plays / pauses) but shows no outline around itself */
+.orrery canvas:focus,
 .orrery canvas:focus-visible {
-	outline-offset: -2px;
+	outline: none;
 }
 
 @media (max-width: 560px) {

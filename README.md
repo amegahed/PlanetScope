@@ -24,18 +24,27 @@ PlanetScope was intended to show the current planetary positions and also to be 
 
 ### Animation
 
-- View the current planetary positions, or jump to any date
+- View the current planetary positions, or click the date to jump to any date
 - Play, pause and change the speed of the animation
 - Rotational speeds are proportional / to scale
 
 ### Viewing
 
 - Planets have an illustrative, stylized appearance
-- The largest moons (our moon, the Galilean moons, Titan) are depicted
+- The largest moons are depicted: our moon, the Galilean moons, Titan, the five large moons of Uranus and Triton (which orbits Neptune backwards)
+- Saturn's rings block light by their real optical depths, looking more solid when seen at a slant
+- The real night sky in the background: the stars visible to the naked eye in their true positions and colors, with diffraction spikes on the brightest
+- Click the Sun or a planet for an information card: its size, distance from the Sun and from Earth, year, day, temperature and moons
 - Zoom in and out
 - Rotate the view
 - Center the view on the Sun or any planet
-- Show or hide the planet labels and the background stars
+- Adjust the field of view, from a flat view with no perspective up to a 90° wide angle
+
+### Display
+
+- Show or hide the planet labels, background stars, moons, comets and orbits
+- Show the constellations, with their lines and names
+- Turn shading off to draw the Sun, planets and moons as flat, outlined discs
 
 ### Scaling
 
@@ -46,6 +55,8 @@ PlanetScope was intended to show the current planetary positions and also to be 
 
 - Light and dark themes, and a full screen mode
 - Controls slide up from the bottom of the screen when needed and tuck away when not
+- Works on phones and tablets, and can be added to the home screen as an app
+- An About box (click the logo) with tips on using the app and credits
 
 ## Live Demo
 
