@@ -532,15 +532,35 @@
 		if (blur) blurMap(p.alb, blur[0], blur[1]);
 	});
 
+	// ----- Spin axes -----
+	// Each body's frame: n = its spin axis (the pole it turns counterclockwise around), e1 = where its equator crosses the
+	// ecliptic (ascending node; the zero of its map longitudes), e2 = 90° on along the equator. Planets take n from their
+	// real pole direction (shading.pole, in the stars' coordinates); a shading.tilt instead is a tilt about the x axis.
+	const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+	function frameFromAxis(n) {
+		let e1 = cross3([0, 0, 1], n);
+		const len = Math.hypot(e1[0], e1[1], e1[2]);
+		e1 = len < 1e-9 ? [1, 0, 0] : [e1[0] / len, e1[1] / len, e1[2] / len];    // axis along the ecliptic pole: any direction will do
+		return { e1, e2: cross3(n, e1), n };
+	}
+	const frameFromTilt = t => ({ e1: [1, 0, 0], e2: [0, Math.cos(t), Math.sin(t)], n: [0, -Math.sin(t), Math.cos(t)] });
+	// A frame tilted by angle i about its e1 (a moon's orbit inclined to its planet's equator; past 90° it runs backwards)
+	function tiltFrame(f, i) {
+		const c = Math.cos(i), s = Math.sin(i);
+		return { e1: f.e1, e2: f.e2.map((v, k) => v * c + f.n[k] * s), n: f.n.map((v, k) => v * c - f.e2[k] * s) };
+	}
+	PLANETS.forEach(p => { p.frame = p.sh.pole ? frameFromAxis(skyDir(p.sh.pole[0], p.sh.pole[1])) : frameFromTilt(p.sh.tilt || 0); });
+
 	// Moons aren't clickable bodies; their settings are in SOLAR_DATA.moons. Equatorial moons share their planet's tilt,
 	// so their orbit lies in its equator plane and the same face always points at the planet.
 	const MOONS = MOON_CFG.map(m => {
 		const parent = PLANETS.find(p => p.name === m.parent);
-		// Orbit plane: tilted about the world x axis like the planet's equator (equatorial), plus any inclination (degrees;
-		// over 90 makes the orbit run backwards); otherwise the orbital plane. Locked moons spin about the same axis.
-		const orbitTilt = m.equatorial ? parent.sh.tilt + (m.inclination || 0) * DEG : 0;
-		const sh = m.equatorial ? { ...m.shading, tilt: orbitTilt } : m.shading;
-		return { ...m, parent, sh, orbitTilt, r0: m.r, d0: m.distance, ...buildMap(SURFACE[m.name]) };
+		// Orbit plane: the planet's equator (equatorial), tilted by any inclination (degrees; over 90 makes the orbit run
+		// backwards), or else the ecliptic. Equatorial moons spin about their orbit's axis, so they stay tidally locked; the
+		// others (the Moon) have their own shading.tilt.
+		const orbitFrame = m.equatorial ? tiltFrame(parent.frame, (m.inclination || 0) * DEG) : frameFromTilt(0);
+		const frame = m.equatorial ? orbitFrame : frameFromTilt(m.shading.tilt || 0);
+		return { ...m, parent, sh: m.shading, orbitFrame, frame, r0: m.r, d0: m.distance, ...buildMap(SURFACE[m.name]) };
 	});
 
 	// Solid colors for when Shading is off: each planet's own color (its glow, as used for its halo and orbit), and for
@@ -1102,8 +1122,8 @@
 		const db = p.rb.img.data, df = p.rf.img.data;
 		db.fill(0); df.fill(0);
 
-		// Ring plane normal = the planet's spin axis (tilted about the world x axis)
-		const ct = Math.cos(p.sh.tilt), st = Math.sin(p.sh.tilt), Nr = [0, -st, ct];
+		// Ring plane normal = the planet's spin axis
+		const Nr = p.frame.n;
 		const rn = dot3(RW, Nr), un = dot3(UW, Nr), tn = dot3(TW, Nr);
 
 		// Skip when the rings are seen exactly edge-on (they'd be invisible anyway)
@@ -1162,7 +1182,7 @@
 		}
 		const d = b.img.data, px = 2 * E / n;
 		const Lx = L[0], Ly = L[1], Lz = L[2];
-		const ct = Math.cos(sh.tilt), st = Math.sin(sh.tilt);
+		const fE1 = b.frame.e1, fE2 = b.frame.e2, fN = b.frame.n;    // the body's spin frame (see Spin axes)
 
 		// Half-way vector between the Sun and the viewer, for the sun glint on Earth's oceans
 		const Hv = norm3([Lx + TW[0], Ly + TW[1], Lz + TW[2]]);
@@ -1170,7 +1190,7 @@
 		const alb = b.alb, ex = b.ex, rk = b.rings;
 
 		// Ring plane normal, for casting the ring shadow onto the planet
-		const Nr = [0, -st, ct], LN = dot3(L, Nr);
+		const Nr = fN, LN = dot3(L, Nr);
 		const cloudSpin = spin * EARTH_FX.cloudSpeed + (t || 0) * EARTH_FX.cloudDrift; // Earth's clouds drift slightly faster than the ground
 		let o = 0;
 		for (let j = 0; j < n; j++) {
@@ -1191,9 +1211,9 @@
 					const nz = ux * RW[2] - uy * UW[2] + mu * TW[2];
 					const nl = nx * Lx + ny * Ly + nz * Lz;
 
-					// Rotate the normal into the planet's own frame (undo the axial tilt), then subtract the spin to get map coordinates
-					const by = ny * ct + nz * st, bz = -ny * st + nz * ct;
-					const lonA = Math.atan2(by, nx), lat = Math.asin(clamp(bz, -1, 1));
+					// Rotate the normal into the body's own frame (its equator and spin axis), then subtract the spin to get map coordinates
+					const bx = nx * fE1[0] + ny * fE1[1] + nz * fE1[2], by = nx * fE2[0] + ny * fE2[1] + nz * fE2[2], bz = nx * fN[0] + ny * fN[1] + nz * fN[2];
+					const lonA = Math.atan2(by, bx), lat = Math.asin(clamp(bz, -1, 1));
 					let u = (lonA - spin) / TAU; u -= Math.floor(u);
 					const tj = clamp(((0.5 - lat / Math.PI) * MH) | 0, 0, MH - 1);
 					const idx = (tj * MW + Math.min(MW - 1, (u * MW) | 0)) * 3;
@@ -1259,8 +1279,7 @@
 	function planetSpin(p, L) {
 		const sh = p.sh;
 		if (sh.faceSunLon == null) return state.spinDays * sh.spin;
-		const by = L[1] * Math.cos(sh.tilt) + L[2] * Math.sin(sh.tilt);
-		return Math.atan2(by, L[0]) - sh.faceSunLon * DEG;
+		return Math.atan2(dot3(L, p.frame.e2), dot3(L, p.frame.e1)) - sh.faceSunLon * DEG;
 	}
 
 	// A planet's radius on screen (pixels), at least scale.minPixels so tiny true-scale planets stay visible
@@ -1299,8 +1318,8 @@
 	function moonAt(m) {
 		const days = m.realSpeed ? state.days : state.moonDays;    // realSpeed moons keep true time; others use the capped moon clock
 		const th = m.phase * DEG + (days / m.orbitDays) * TAU, R = m.distance, p = m.parent;
-		const tilt = m.orbitTilt, c = R * Math.cos(th), s = R * Math.sin(th);
-		return { th, P: [p.x + c, p.y + s * Math.cos(tilt), p.z + s * Math.sin(tilt)] };
+		const f = m.orbitFrame, c = R * Math.cos(th), s = R * Math.sin(th);
+		return { th, P: [p.x + c * f.e1[0] + s * f.e2[0], p.y + c * f.e1[1] + s * f.e2[1], p.z + c * f.e1[2] + s * f.e2[2]] };
 	}
 
 	function drawMoon(m, t) {

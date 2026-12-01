@@ -14,7 +14,7 @@ const SOLAR_DATA = (() => {
 		// minZoom / maxZoom = zoom limits for the wheel, trackpad and pinch.
 		// minTilt / maxTilt = how far dragging can tilt the camera below / above the orbital plane (degrees; keep inside -90..90).
 		view: {
-			azimuth: 45, tilt: 25, zoom: 2,
+			azimuth: 60, tilt: 20, zoom: 2,
 			minZoom: 0.5, maxZoom: 10,
 			minTilt: -90, maxTilt: 90,
 			// Fitting the system to the screen: fitPadding = extra room past Pluto's orbit (scene units);
@@ -367,19 +367,25 @@ const SOLAR_DATA = (() => {
 			color: [196, 182, 160],
 		},
 
-		// Axial tilt, spin rate (radians per simulated day; stylized, not real day lengths), limb darkening, atmosphere color and strength.
+		// Spin axis, spin rate (radians per simulated day; stylized, not real day lengths), limb darkening, atmosphere color and strength.
+		// pole = the direction the spin axis points, as [right ascension, declination] (degrees, J2000, the stars' coordinates):
+		// the pole the planet spins counterclockwise around (IAU WGCCRE values; for Venus and Uranus, which spin backwards, the
+		// IAU north pole flipped). It sets the axial tilt and seasons for any date, including which face of Saturn's rings the
+		// Sun lights, and the plane equatorial moons orbit in. Tilts: Mercury 0.03°, Venus 177.4°, Earth 23.4°, Mars 25.2°,
+		// Jupiter 3.1°, Saturn 26.7°, Uranus 97.8°, Neptune 28.3°, Pluto 119.6°. (Neptune's: its J2000 value, without the
+		// small periodic wobble.) tilt (instead of pole) = a simple tilt about the vernal equinox direction, for the Moon.
 		// faceSunLon (optional) = a surface longitude (degrees) kept turned toward the Sun; replaces the spin, so the planet stops spinning
 		// and that side stays lit (e.g. faceSunLon: 171.9 on Pluto, the heart's longitude in surfaces.bodies.Pluto, keeps the heart facing the Sun)
 		shading: {
-			Mercury: { tilt: 0.03 * DEG, spin: 0.06, limb: 0.12, atmo: null, atmoK: 0 },
-			Venus: { tilt: 177.4 * DEG, spin: 0.1, limb: 0.35, atmo: [1, 0.88, 0.62], atmoK: 0.55 },
-			Earth: { tilt: 23.4 * DEG, spin: 0.32, limb: 0.08, atmo: [0.38, 0.62, 1], atmoK: 0.95 },
-			Mars: { tilt: 25.2 * DEG, spin: 0.3, limb: 0.1, atmo: [1, 0.66, 0.46], atmoK: 0.28 },
-			Jupiter: { tilt: 3.1 * DEG, spin: 0.64, limb: 0.42, atmo: [1, 0.93, 0.8], atmoK: 0.22 },
-			Saturn: { tilt: 26.7 * DEG, spin: 0.6, limb: 0.42, atmo: [1, 0.93, 0.76], atmoK: 0.18 },
-			Uranus: { tilt: 97.8 * DEG, spin: 0.4, limb: 0.38, atmo: [0.72, 0.96, 1], atmoK: 0.45 },
-			Neptune: { tilt: 28.3 * DEG, spin: 0.44, limb: 0.38, atmo: [0.5, 0.7, 1], atmoK: 0.5 },
-			Pluto: { tilt: 122.5 * DEG, spin: 0.12, limb: 0.1, atmo: [0.62, 0.76, 1], atmoK: 0.15 },
+			Mercury: { pole: [281.0103, 61.4155], spin: 0.06, limb: 0.12, atmo: null, atmoK: 0 },
+			Venus: { pole: [92.76, -67.16], spin: 0.1, limb: 0.35, atmo: [1, 0.88, 0.62], atmoK: 0.55 },
+			Earth: { pole: [0, 90], spin: 0.32, limb: 0.08, atmo: [0.38, 0.62, 1], atmoK: 0.95 },
+			Mars: { pole: [317.68143, 52.88650], spin: 0.3, limb: 0.1, atmo: [1, 0.66, 0.46], atmoK: 0.28 },
+			Jupiter: { pole: [268.056595, 64.495303], spin: 0.64, limb: 0.42, atmo: [1, 0.93, 0.8], atmoK: 0.22 },
+			Saturn: { pole: [40.589, 83.537], spin: 0.6, limb: 0.42, atmo: [1, 0.93, 0.76], atmoK: 0.18 },
+			Uranus: { pole: [77.311, 15.175], spin: 0.4, limb: 0.38, atmo: [0.72, 0.96, 1], atmoK: 0.45 },
+			Neptune: { pole: [299.33, 42.95], spin: 0.44, limb: 0.38, atmo: [0.5, 0.7, 1], atmoK: 0.5 },
+			Pluto: { pole: [132.993, -6.163], spin: 0.12, limb: 0.1, atmo: [0.62, 0.76, 1], atmoK: 0.15 },
 		},
 
 		// Moons (not clickable). name = matches its surfaces.bodies entry; parent = the planet it circles;
@@ -390,7 +396,7 @@ const SOLAR_DATA = (() => {
 		// equatorial = orbits in the planet's equator plane (true: tilts with the planet, like its rings) or the orbital plane (false);
 		// inclination = optional tilt of the orbit away from the planet's equator (degrees, about the same axis as the planet's tilt;
 		// over 90 = the moon orbits backwards, like Triton); a moon with an inclination orbits its planet's equator plane tilted by it;
-		// shading = as in the shading section above (tilt is ignored for equatorial moons: they share the planet's tilt, so they stay
+		// shading = as in the shading section above (tilt / pole are ignored for equatorial moons: they share the planet's axis, so they stay
 		// tidally locked, always showing the planet the same face)
 		moons: [
 			{ name: 'Moon', parent: 'Earth', orbitDays: 27.32, phase: 0, distance: 19, r: 2.2, km: 1737, minPixels: 1.8, equatorial: false, realSpeed: true,
