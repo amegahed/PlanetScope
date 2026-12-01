@@ -1,9 +1,8 @@
 // Light / dark theme. Loaded in <head> so the theme is applied before the page paints (no flash).
-// The choice is saved in localStorage; with no saved choice, the theme follows the system setting.
+// The choice is saved in localStorage; with no saved choice, the theme defaults to dark.
 (function () {
 	const KEY = 'planetscope-theme';
 	const root = document.documentElement;
-	const media = window.matchMedia('(prefers-color-scheme: light)');
 
 	function saved() {
 		try { return localStorage.getItem(KEY); } catch (e) { return null; }
@@ -19,10 +18,7 @@
 		}
 	}
 
-	apply(saved() || (media.matches ? 'light' : 'dark'));
-
-	// Follow system changes until the user picks a theme
-	media.addEventListener('change', e => { if (!saved()) apply(e.matches ? 'light' : 'dark'); });
+	apply(saved() === 'light' ? 'light' : 'dark');
 
 	document.addEventListener('DOMContentLoaded', () => {
 		const btn = document.getElementById('themeToggle');
