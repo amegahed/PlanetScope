@@ -46,7 +46,7 @@ PlanetScope was intended to show the current planetary positions and also to be 
 
 ## Live Demo
 
-You can view the simulation at [https://planetscope.org/](https://planetscope.org/).
+You can view the simulation at [https://planetscope.org](https://planetscope.org).
 
 ## License
 
