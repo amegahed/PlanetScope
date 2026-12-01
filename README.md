@@ -13,6 +13,9 @@ PlanetScope is a simulation of planetary positions, a digital ["orrery"](https:/
 ![Screen Shot](images/screen-shots/close-up.png)
 *Close Up*
 
+![Screen Shot](images/screen-shots/info-view.png)
+*Planet Information*
+
 PlanetScope was inspired by a book that I remember from my childhood that contained a similar illustration of the solar system viewed from overhead.  I remember the sunlight glinting off the particles in the asteroid belt and the warmth of the light from the sun and I wanted to duplicate that experience in modern interactive form.
 
 ## Features
