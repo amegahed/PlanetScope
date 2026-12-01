@@ -117,6 +117,7 @@ body {
 	cursor: pointer;
 }
 .icon-button:hover { background: var(--bg-alt); color: var(--secondary-text); }
+a.icon-button { text-decoration: none; }    /* the GitHub link uses the icon button look */
 .site-header a:focus-visible, .icon-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
 .header-actions { display: flex; align-items: center; gap: 4px; }
@@ -131,6 +132,44 @@ body {
 .theme-toggle .icon-moon { display: none; }
 :root[data-theme="light"] .theme-toggle .icon-sun { display: none; }
 :root[data-theme="light"] .theme-toggle .icon-moon { display: block; }
+
+/* ----- About dialog (opened by the brand logo; scripts/about.js) ----- */
+.about-dialog {
+	box-sizing: border-box;    /* the width includes the padding, so it keeps its 16px gutters on phones */
+	width: min(460px, calc(100% - 32px)); max-height: calc(100% - 48px); overflow-y: auto;
+	padding: 18px 22px 20px; border: 1px solid var(--border); border-radius: 18px;
+	background: var(--bg); color: var(--text); font: 0.95rem/1.5 var(--font-body);
+	box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+}
+.about-dialog::backdrop { background: rgba(5, 8, 16, 0.55); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+.about-head { display: flex; align-items: center; gap: 12px; }
+.about-logo { width: 44px; height: 44px; flex: none; }
+.about-title { margin: 0; flex: 1; }
+.about-title .brand-name { font: 700 1.5rem/1 var(--font-brand); letter-spacing: 0.04em; }
+.about-title .primary { color: var(--primary); }
+.about-title .secondary { color: var(--secondary); }
+.about-head form { margin: 0; }
+.about-close {
+	display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; margin: 0; border: 0; border-radius: 999px;
+	background: transparent; color: var(--text-muted); cursor: pointer;
+}
+.about-close:hover { background: var(--bg-alt); color: var(--secondary-text); }
+.about-dialog h3 {
+	margin: 18px 0 6px; padding-top: 12px; border-top: 1px solid var(--border);
+	font: 700 0.8rem var(--font-body); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted);
+}
+.about-lead { margin: 14px 0 0; }
+.about-dialog ul { margin: 0; padding-left: 1.2em; }
+.about-dialog li { margin: 4px 0; }
+.about-credits { font-size: 0.88rem; color: var(--text-muted); }
+.about-dialog a { color: var(--primary); }
+.about-dialog a:hover { color: var(--secondary-text); }
+.about-dialog kbd {
+	font: 600 0.8rem var(--font-body); padding: 1px 6px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px;
+	background: var(--bg-alt); color: var(--text);
+}
+.about-foot { margin: 16px 0 0; padding-top: 12px; border-top: 1px solid var(--border); font-size: 0.85rem; color: var(--text-muted); }
+.about-close:focus-visible, .about-dialog a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
 /* Solar system (orrery) filling the home page's main area, between the header and footer. */
 .orrery-main,
