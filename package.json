@@ -1,0 +1,9 @@
+{
+	"name": "planetscope",
+	"private": true,
+	"description": "An interactive digital orrery",
+	"license": "MIT",
+	"scripts": {
+		"test": "node --test"
+	}
+}

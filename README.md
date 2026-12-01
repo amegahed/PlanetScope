@@ -58,6 +58,16 @@ PlanetScope was intended to show the current planetary positions and also to be 
 - Works on phones and tablets, and can be added to the home screen as an app
 - An About box (click the logo) with tips on using the app and credits
 
+## Running the Tests
+
+The smoke tests load the app in headless Chrome and check that the essentials still work: it loads and keeps animating, the planets, seasons and Moon match real events, and the controls, date stepping, keyboard, information cards, shared links and offline mode behave. They need [Node.js](https://nodejs.org/) 22 or later and Google Chrome (or Chromium), and nothing else to install:
+
+```
+npm test
+```
+
+If Chrome isn't found, set `CHROME_PATH` to its executable.
+
 ## Live Demo
 
 You can view the simulation at [https://planetscope.org](https://planetscope.org).
