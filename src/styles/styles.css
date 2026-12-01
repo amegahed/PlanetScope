@@ -154,7 +154,7 @@ body {
 	--scene-label-hover: #ff8a3d;              /* hovered planet labels and the Sun's label */
 	--scene-star: rgb(220, 228, 255);
 	--scene-star-opacity: 1.5;                 /* above 1 lifts the faint stars (bright ones just stay solid) */
-	--scene-star-tint: 0.55;                   /* how far stars take on their real colors (blue-white to orange) */
+	--scene-star-tint: 1.1;                    /* how far stars take on their real colors (blue-white to orange; 1 = true, above 1 exaggerates) */
 	--scene-star-size: 1.2;                    /* star size multiplier */
 	--scene-constellation: rgba(130, 150, 220, 0.22);
 	--scene-constellation-label: rgba(150, 165, 220, 0.45);

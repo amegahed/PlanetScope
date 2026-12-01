@@ -635,7 +635,7 @@
 			const q = skyProj(s.v);
 			if (!q || q.x < -3 || q.y < -3 || q.x > W + 3 || q.y > H + 3) continue;
 			const o = Math.min(1, s.o * starAlpha * (1 - STAR.twinkle + STAR.twinkle * Math.sin(t * s.tw + s.ph))), r = s.r * starSize;
-			const c = s.c, rgb = `${base[0] + (c[0] - base[0]) * k | 0},${base[1] + (c[1] - base[1]) * k | 0},${base[2] + (c[2] - base[2]) * k | 0}`;
+			const c = s.c, ch = i => clamp(base[i] + (c[i] - base[i]) * k, 0, 255) | 0, rgb = `${ch(0)},${ch(1)},${ch(2)}`;    // k > 1 exaggerates the color
 			if (s.spike) drawSpikes(q.x, q.y, s.spike, rgb, o);
 			ctx.fillStyle = `rgba(${rgb},${o})`;
 			if (r < 0.9) ctx.fillRect(q.x - r, q.y - r, 2 * r, 2 * r);    // tiny stars: a square is cheaper and looks the same
