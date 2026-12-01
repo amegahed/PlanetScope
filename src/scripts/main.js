@@ -113,10 +113,44 @@
 	// Background stars (SOLAR_DATA.stars) in screen-fraction coordinates; a few are larger. ph/tw set each star's twinkle phase and rate.
 	const lerp = (a, b, t) => a + (b - a) * t;
 	// Star color and brightness follow the theme (see readSceneColors); data.js has the dark-theme defaults
-	let STAR_COLOR = STAR.color.join(','), starAlpha = 1;
-	const STARS = Array.from({ length: STAR.count }, () => ({ x: rand(), y: rand(),
-		s: rand() < STAR.bigFraction ? lerp(...STAR.bigSize, rand()) : lerp(...STAR.size, rand()),
-		o: lerp(...STAR.opacity, rand()), ph: rand() * TAU, tw: lerp(...STAR.twinkleRate, rand()) }));
+	let STAR_COLOR = STAR.color.join(','), starAlpha = 1, starTint = 0, starSize = 1, starRGB = STAR.color;
+	let constColor = STAR.constellations.lineColor, constLabelColor = STAR.constellations.labelColor;
+
+	// Real sky (STAR_CATALOG, stars.js): equatorial right ascension / declination -> unit direction in the scene's frame,
+	// whose x-y plane is the ecliptic (the planets' orbital plane) with x toward the vernal equinox and z toward the north
+	// ecliptic pole. That's a turn about x by the tilt of Earth's axis (obliquity of the ecliptic, J2000).
+	const OBLIQUITY = 23.4393 * DEG, cosEps = Math.cos(OBLIQUITY), sinEps = Math.sin(OBLIQUITY);
+	function skyDir(raDeg, decDeg) {
+		const ra = raDeg * DEG, dec = decDeg * DEG;
+		const x = Math.cos(dec) * Math.cos(ra), y = Math.cos(dec) * Math.sin(ra), z = Math.sin(dec);
+		return [x, y * cosEps + z * sinEps, -y * sinEps + z * cosEps];
+	}
+
+	// Approximate star color from its B-V color index (hot blue-white stars ~ -0.3 to cool orange-red ones ~ 2)
+	const BV_COLORS = [[-0.4, [155, 176, 255]], [0, [202, 215, 255]], [0.4, [248, 247, 255]], [0.6, [255, 244, 234]],
+		[1.0, [255, 216, 170]], [1.5, [255, 187, 120]], [2.0, [255, 160, 90]]];
+	function bvColor(bv) {
+		let i = 1;
+		while (i < BV_COLORS.length - 1 && bv > BV_COLORS[i][0]) i++;
+		const [b0, c0] = BV_COLORS[i - 1], [b1, c1] = BV_COLORS[i], u = clamp((bv - b0) / (b1 - b0), 0, 1);
+		return c0.map((c, k) => c + (c1[k] - c) * u);
+	}
+
+	// Each star: direction, radius and opacity by magnitude (brighter = bigger), real color, twinkle phase / rate
+	const STARS = [];
+	{
+		const S = STAR_CATALOG.stars, MAG0 = -1.5;
+		for (let i = 0; i < S.length; i += 4) {
+			const mag = S[i + 2];
+			if (mag > STAR.maxMagnitude) continue;
+			const u = clamp((mag - MAG0) / (STAR.maxMagnitude - MAG0), 0, 1);
+			const SP = STAR.spikes, spike = SP ? clamp((SP.maxMagnitude - mag) / (SP.maxMagnitude - MAG0), 0, 1) ** 0.6 : 0;
+			STARS.push({ v: skyDir(S[i], S[i + 1]), r: lerp(STAR.brightRadius, STAR.faintRadius, u), spike,
+				o: lerp(STAR.brightOpacity, STAR.faintOpacity, u), c: bvColor(S[i + 3]), ph: rand() * TAU, tw: lerp(...STAR.twinkleRate, rand()) });
+		}
+	}
+	const CONST_LINES = STAR_CATALOG.lines.map(l => { const pts = []; for (let i = 0; i < l.length; i += 2) pts.push(skyDir(l[i], l[i + 1])); return pts; });
+	const CONST_NAMES = STAR_CATALOG.names.map(([name, ra, dec]) => ({ name, v: skyDir(ra, dec) }));
 
 	// ----- Procedural surface maps (equirectangular albedo, generated once) -----
 	// Each map is MW x MH texels covering longitude 0-360° by latitude +90° to -90°.
@@ -459,7 +493,7 @@
 	const INITIAL = SOLAR_DATA.initial;
 	const state = { days: nowDays(), spinDays: 0, moonDays: nowDays(), coronaDays: 0,
 		playing: loadFlag('orrery.playing', INITIAL.playing && !reduced), speed: INITIAL.speed,
-		labels: loadFlag('orrery.labels', INITIAL.labels), stars: loadFlag('orrery.stars', INITIAL.stars),
+		labels: loadFlag('orrery.labels', INITIAL.labels), stars: loadFlag('orrery.stars', INITIAL.stars), constellations: loadFlag('orrery.constellations', INITIAL.constellations),
 		toScale: loadFlag('orrery.toScale', INITIAL.planetsToScale), trueOrbits: loadFlag('orrery.trueOrbits', INITIAL.trueOrbits),
 		exaggeration: loadNumber('orrery.exaggeration', INITIAL.exaggeration),
 		az: DEFAULT_VIEW.az, el: DEFAULT_VIEW.el, zoom: DEFAULT_VIEW.zoom, hover: null, center: null };
@@ -527,12 +561,68 @@
 	const angleAt = (p, days) => (p.L0 + 360 * days / p.P) * DEG;
 
 	// ----- Drawing -----
-	// Starfield with a gentle twinkle
+	// Sky projection for a direction v (stars are infinitely far away): only the camera's rotation matters, with a fixed
+	// field of view (stars.fieldOfView across the screen's diagonal), so zooming and following a planet leave the sky still.
+	// Returns null for directions behind the camera. This projection draws great circles as straight lines.
+	let skyF = 1;
+	function skyProj(v) {
+		const z = -(v[0] * TW[0] + v[1] * TW[1] + v[2] * TW[2]);    // how far along the viewing direction
+		if (z < 0.02) return null;
+		return { x: cx + (v[0] * RW[0] + v[1] * RW[1]) / z * skyF, y: cy - (v[0] * UW[0] + v[1] * UW[1] + v[2] * UW[2]) / z * skyF };
+	}
+
+	// Real stars with a gentle twinkle, tinted toward their true colors by --scene-star-tint
 	function drawStars(t) {
+		skyF = Math.hypot(W, H) / 2 / Math.tan(STAR.fieldOfView * DEG / 2);
+		const base = starRGB, k = starTint;
 		for (const s of STARS) {
-			const o = s.o * starAlpha * (1 - STAR.twinkle + STAR.twinkle * Math.sin(t * s.tw + s.ph));
-			ctx.fillStyle = `rgba(${STAR_COLOR},${o})`;
-			ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.s, 0, TAU); ctx.fill();
+			const q = skyProj(s.v);
+			if (!q || q.x < -3 || q.y < -3 || q.x > W + 3 || q.y > H + 3) continue;
+			const o = Math.min(1, s.o * starAlpha * (1 - STAR.twinkle + STAR.twinkle * Math.sin(t * s.tw + s.ph))), r = s.r * starSize;
+			const c = s.c, rgb = `${base[0] + (c[0] - base[0]) * k | 0},${base[1] + (c[1] - base[1]) * k | 0},${base[2] + (c[2] - base[2]) * k | 0}`;
+			if (s.spike) drawSpikes(q.x, q.y, s.spike, rgb, o);
+			ctx.fillStyle = `rgba(${rgb},${o})`;
+			if (r < 0.9) ctx.fillRect(q.x - r, q.y - r, 2 * r, 2 * r);    // tiny stars: a square is cheaper and looks the same
+			else { ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, TAU); ctx.fill(); }
+		}
+	}
+
+	// Diffraction spikes around a bright star at (x, y): thin rays fading from the star to their tips. f = 0-1 strength from the
+	// star's brightness, rgb / o = the star's color and current (twinkling) opacity, so the spikes twinkle with it.
+	function drawSpikes(x, y, f, rgb, o) {
+		const SP = STAR.spikes, len = SP.length * f * starSize * (0.75 + 0.25 * o), a0 = SP.angle * DEG;
+		ctx.save();
+		ctx.lineWidth = SP.width; ctx.lineCap = 'round';
+		for (let i = 0; i < SP.count; i++) {
+			const a = a0 + i * TAU / SP.count, ex = x + Math.sin(a) * len, ey = y - Math.cos(a) * len;
+			const g = ctx.createLinearGradient(x, y, ex, ey);
+			g.addColorStop(0, `rgba(${rgb},${Math.min(1, SP.opacity * o)})`); g.addColorStop(1, `rgba(${rgb},0)`);
+			ctx.strokeStyle = g;
+			ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ex, ey); ctx.stroke();
+		}
+		ctx.restore();
+	}
+
+	// Constellation stick figures and names, faint, behind everything else
+	function drawConstellations() {
+		skyF = Math.hypot(W, H) / 2 / Math.tan(STAR.fieldOfView * DEG / 2);
+		const C = STAR.constellations;
+		ctx.strokeStyle = constColor; ctx.lineWidth = C.lineWidth;
+		ctx.beginPath();
+		for (const line of CONST_LINES) {
+			let prev = null;
+			for (const v of line) {
+				const q = skyProj(v);
+				if (q && prev) { ctx.moveTo(prev.x, prev.y); ctx.lineTo(q.x, q.y); }
+				prev = q;
+			}
+		}
+		ctx.stroke();
+		ctx.font = `${LABEL.weight} ${C.labelSize}px ${labelFamily}`;
+		ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = constLabelColor;
+		for (const n of CONST_NAMES) {
+			const q = skyProj(n.v);
+			if (q && q.x > -60 && q.x < W + 60 && q.y > -20 && q.y < H + 20) ctx.fillText(n.name, q.x, q.y);
 		}
 	}
 
@@ -1075,7 +1165,12 @@
 	function readSceneColors(css) {
 		const v = name => css.getPropertyValue(name).trim();
 		STAR_COLOR = cssRGB(v('--scene-star')) || STAR.color.join(',');
+		starRGB = STAR_COLOR.split(',').map(Number);
 		starAlpha = parseFloat(v('--scene-star-opacity')) || 1;
+		starTint = parseFloat(v('--scene-star-tint')) || 0;
+		starSize = parseFloat(v('--scene-star-size')) || 1;
+		constColor = v('--scene-constellation') || STAR.constellations.lineColor;
+		constLabelColor = v('--scene-constellation-label') || STAR.constellations.labelColor;
 		BELT_COLOR = cssRGB(v('--scene-belt')) || BELT_CFG.color.join(',');
 		orbitColor = v('--scene-orbit') || ORB.color;
 		glowBlend = v('--scene-glow-blend') || null;    // 'lighter' adds light (dark sky); 'source-over' paints normally (light sky)
@@ -1121,6 +1216,7 @@
 			labelSize = parseFloat(bs.fontSize) || labelSize;
 			labelFamily = bs.fontFamily || labelFamily;
 		}
+		if (state.constellations) drawConstellations();
 		if (state.stars) drawStars(t);
 
 		for (const p of PLANETS) {
@@ -1325,6 +1421,7 @@
 		}
 		render(now / 1000);
 		syncDate();
+		if (infoBody) updateInfo();
 		requestAnimationFrame(frame);
 	}
 	requestAnimationFrame(frame);
@@ -1446,6 +1543,10 @@
 	const starsBtn = document.getElementById('stars');
 	starsBtn.setAttribute('aria-pressed', state.stars);
 	starsBtn.addEventListener('click', () => { state.stars = !state.stars; saveFlag('orrery.stars', state.stars); starsBtn.setAttribute('aria-pressed', state.stars); });
+	// Constellations toggle: the stick figures and names (remembered like Stars)
+	const constBtn = document.getElementById('constellations');
+	constBtn.setAttribute('aria-pressed', state.constellations);
+	constBtn.addEventListener('click', () => { state.constellations = !state.constellations; saveFlag('orrery.constellations', state.constellations); constBtn.setAttribute('aria-pressed', state.constellations); });
 	document.getElementById('today').addEventListener('click', () => { state.days = state.moonDays = nowDays(); });
 	document.getElementById('reset').addEventListener('click', () => { Object.assign(state, DEFAULT_VIEW); setCenter(START_CENTER); });
 
@@ -1455,6 +1556,62 @@
 	centerSel.addEventListener('change', () => setCenter(PLANETS.find(p => p.name === centerSel.value) || null));
 	const START_CENTER = PLANETS.find(p => p.name === INITIAL.center) || null;    // initial.center ('Sun' or unknown = the Sun)
 	state.center = START_CENTER; centerSel.value = START_CENTER ? START_CENTER.name : '';    // no glide on load
+
+	// ----- Information card -----
+	// Shown when a body without a url (data.js) is clicked: its name, type, facts from SOLAR_DATA.info and the planet data,
+	// and the current distance from Earth, which follows the simulated date (it's refreshed every frame, but the page only
+	// changes when the shown value does).
+	const INFO = SOLAR_DATA.info || {};
+	const infoEl = document.getElementById('info'), infoFacts = document.getElementById('infoFacts');
+	let infoBody = null, infoDistEl = null;
+	const AU_KM = 149597871;
+	const fmt = (n, digits = 0) => n.toLocaleString('en-US', { maximumFractionDigits: digits, minimumFractionDigits: digits });
+	const sig3 = n => { const d = Math.max(0, 2 - Math.floor(Math.log10(Math.abs(n)))); return fmt(n, Math.min(d, 2)); };
+
+	// Where a body really is (AU, circular orbits, like the planets' motion): the Sun at the center, planets at their true distance
+	function realPos(b, days) {
+		if (b === SUN) return [0, 0, 0];
+		const th = angleAt(b, days), u = th - (b.node || 0), x = b.a * Math.cos(u), y = b.a * Math.sin(u) * b.ci;
+		return [x * b.cn - y * b.sn, x * b.sn + y * b.cn, b.a * Math.sin(u) * b.si];
+	}
+	const EARTH = PLANETS.find(p => p.name === 'Earth');
+	function distanceFromEarth(b) {
+		const a = realPos(b, state.days), e = realPos(EARTH, state.days);
+		const au = Math.hypot(a[0] - e[0], a[1] - e[1], a[2] - e[2]);
+		return `${sig3(au)} AU (${sig3(au * AU_KM / 1e6)} million km)`;
+	}
+
+	function showInfo(b) {
+		const i = INFO[b.name] || {};
+		infoBody = b;
+		document.getElementById('infoName').textContent = b.label || b.name;
+		document.getElementById('infoName').style.color = b.glow || '';
+		document.getElementById('infoType').textContent = i.type || '';
+		document.getElementById('infoAbout').textContent = i.about || '';
+		const rows = [];
+		if (b.km) rows.push(['Diameter', `${fmt(2 * b.km)} km`]);
+		if (b.a) rows.push(['From the Sun', `${sig3(b.a)} AU (${sig3(b.a * AU_KM / 1e6)} million km)`]);
+		if (b !== EARTH) rows.push(['From Earth now', '']);
+		if (b.P) rows.push(['Year', b.P < 1000 ? `${fmt(b.P)} days` : `${fmt(b.P / 365.25, 1)} years`]);
+		if (i.day) rows.push(['Day', i.day]);
+		if (i.temperature) rows.push(['Temperature', i.temperature]);
+		if (i.moons != null) rows.push(['Moons', fmt(i.moons)]);
+		infoFacts.replaceChildren(...rows.flatMap(([k, v]) => {
+			const dt = document.createElement('dt'), dd = document.createElement('dd');
+			dt.textContent = k; dd.textContent = v;
+			return [dt, dd];
+		}));
+		infoDistEl = b !== EARTH ? [...infoFacts.querySelectorAll('dt')].find(dt => dt.textContent === 'From Earth now').nextElementSibling : null;
+		updateInfo();
+		infoEl.hidden = false;
+	}
+	function hideInfo() { infoBody = null; infoDistEl = null; infoEl.hidden = true; }
+	function updateInfo() {
+		if (!infoDistEl) return;
+		const text = distanceFromEarth(infoBody);
+		if (infoDistEl.textContent !== text) infoDistEl.textContent = text;
+	}
+	document.getElementById('infoClose').addEventListener('click', hideInfo);
 
 	// Hit-test: the body whose label is under the pointer, else the nearest planet or Sun within its radius + controls.hitMargin px, or null
 	// Labels are drawn on top, so a pointer over a label picks that label's body first.
@@ -1510,7 +1667,7 @@
 			return;
 		}
 		const h = pick(e.offsetX, e.offsetY);
-		state.hover = h; canvas.classList.toggle('hovering', !!(h && h.url));
+		state.hover = h; canvas.classList.toggle('hovering', !!h);    // every body can be clicked: its page (url) or its information card
 	});
 	const endPointer = e => {
 		pointers.delete(e.pointerId);
@@ -1520,6 +1677,8 @@
 		if (drag && !drag.moved && e.type === 'pointerup') {
 			const h = pick(e.offsetX, e.offsetY);
 			if (h && h.url) window.location.href = h.url;
+			else if (h) showInfo(h);
+			else hideInfo();    // a click on empty space closes the card
 		}
 		if (pointers.size === 0) { drag = null; canvas.classList.remove('dragging'); }
 	};
@@ -1605,6 +1764,7 @@
 
 	// Keyboard (while focus is inside the scene): Space toggles play/pause, H opens or closes the controls, Escape closes them
 	stage.addEventListener('keydown', e => {
+		if (e.key === 'Escape' && infoBody) { hideInfo(); return; }
 		if (e.key === 'Escape' && hudOpen()) { closeHud(); return; }
 		if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
 		if (e.code === 'Space' && e.target === canvas) { e.preventDefault(); playBtn.click(); }

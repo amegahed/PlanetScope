@@ -45,12 +45,12 @@ const SOLAR_DATA = (() => {
 		// Orbits to scale, Planets to scale and the size exaggeration slider are remembered in their browser and win over these.
 		// playing = animation running (on a first visit, visitors whose system asks for reduced motion start paused);
 		// speed = simulated days per real second (between controls.minSpeed and maxSpeed; not remembered);
-		// labels / stars = planet labels / background stars shown; center = body the view is centered on ('Sun' or a planet's
+		// labels / stars / constellations = planet labels / background stars / constellation lines and names shown; center = body the view is centered on ('Sun' or a planet's
 		// name; Reset view returns to it; not remembered); trueOrbits / planetsToScale = the Scaling toggles;
 		// exaggeration = size exaggeration (between scale.minExaggeration and maxExaggeration).
 		initial: {
 			playing: true, speed: 7,
-			labels: true, stars: true, center: 'Sun',
+			labels: true, stars: true, constellations: false, center: 'Sun',
 			trueOrbits: false, planetsToScale: false, exaggeration: 5,
 		},
 
@@ -58,16 +58,28 @@ const SOLAR_DATA = (() => {
 		// maxBodyTexture / maxRingTexture = largest offscreen image (pixels across) for a planet / its rings
 		render: { maxPixelRatio: 2, maxBodyTexture: 256, maxRingTexture: 560 },
 
-		// Background stars. count = number of stars; bigFraction = share drawn larger;
-		// size / bigSize = [min, max] radius of normal / large stars (pixels); opacity = [min, max];
+		// Background sky: the real stars and constellations (catalog in stars.js), in their true directions. They're infinitely
+		// far away, so they turn with the camera but don't move when it zooms or follows a planet.
+		// fieldOfView = how much sky fits across the screen's diagonal (degrees; larger = smaller, denser stars);
+		// maxMagnitude = faintest stars drawn (6 = about the naked-eye limit); brightRadius / faintRadius = radius (pixels) of a
+		// magnitude -1.5 star (Sirius) / a maxMagnitude star, in between by magnitude; brightOpacity / faintOpacity = likewise;
 		// twinkle = how far brightness dips while twinkling (0-1); twinkleRate = [min, max] twinkle speed (radians per second);
-		// color = [r, g, b] (0-255)
+		// color = [r, g, b] (0-255) fallback for the --scene-star CSS variable; stars are tinted toward their real color
+		// (blue-white to orange, from their B-V index) by the --scene-star-tint CSS variable (0-1, 0 in the light theme).
+		// spikes: diffraction spikes (the cross of light a telescope's mirror supports make around bright stars) on stars brighter
+		// than maxMagnitude; length = length of each spike (pixels) on a magnitude -1.5 star (Sirius), shorter for fainter ones
+		// (gently at first, so stars a little dimmer than Sirius still have clear spikes), down to nothing at maxMagnitude; width = line width at the star (pixels); opacity = strength at the star (they fade to
+		// nothing at the tip); angle = rotation of the cross (degrees; 0 = upright +, 45 = x); count = number of spikes (4 or 6).
+		// constellations: lineWidth (pixels); labelSize (pixels); line and label colors are the --scene-constellation and
+		// --scene-constellation-label CSS variables (lineColor / labelColor if missing).
 		stars: {
-			count: 500, bigFraction: 0.08,
-			size: [0.4, 1.2], bigSize: [1.5, 2.5],
-			opacity: [0.25, 0.85],
+			fieldOfView: 75, maxMagnitude: 6,
+			brightRadius: 2.6, faintRadius: 0.45,
+			brightOpacity: 1, faintOpacity: 0.35,
 			twinkle: 0.25, twinkleRate: [0.5, 2.5],
 			color: [220, 228, 255],
+			spikes: { maxMagnitude: 4, length: 10, width: 1, opacity: 0.8, angle: 0, count: 4 },
+			constellations: { lineWidth: 1, labelSize: 11, lineColor: 'rgba(130,150,220,0.22)', labelColor: 'rgba(150,165,220,0.45)' },
 		},
 
 		// Orbit lines and the glowing trail behind each planet.
@@ -99,7 +111,7 @@ const SOLAR_DATA = (() => {
 		},
 
 		// r: stylized radius (scene units; Mercury's orbit is at 62, so keep it well under that)
-		sun: { name: 'Sun', label: 'Sun', r: 40, km: 695700, glow: '#ffc768', url: 'https://science.nasa.gov/sun',
+		sun: { name: 'Sun', label: 'Sun', r: 40, km: 695700, glow: '#ffc768', url: null,
 			// Sunspots: lat / lon on the Sun's surface (degrees), size = radius as a fraction of the Sun's radius,
 			// group = spots with the same number appear, wander and disappear together.
 			// They turn with the Sun (rotationDays = one turn, in simulated days) and fade toward the edge of the disc.
@@ -162,17 +174,17 @@ const SOLAR_DATA = (() => {
 		// P: sidereal period (days), r: stylized radius (exaggerated size differences: Jupiter largest, Pluto smallest),
 		// km: true mean radius (km; used by the To scale option), glow: halo/label color,
 		// rings: ring style (a key of the rings section below), ringOpacity: ring opacity multiplier (0 = invisible, 1 = full; defaults to 1), inc/node: orbit inclination and ascending node (Pluto only),
-		// url: page opened (in the same tab) when the body is clicked
+		// url: page opened (in the same tab) when the body is clicked; leave it out to show the body's information card instead (see info)
 		planets: [
-			{ name: 'Mercury', label: 'Mercury', url: 'https://science.nasa.gov/mercury', a: 0.387, L0: 252.25, P: 87.969, r: 9.8, km: 2440, glow: '#d9c8b4' },
-			{ name: 'Venus', label: 'Venus', url: 'https://science.nasa.gov/venus', a: 0.723, L0: 181.98, P: 224.701, r: 12.9, km: 6052, glow: '#ffd892' },
-			{ name: 'Earth', label: 'Earth', url: 'https://science.nasa.gov/earth', a: 1.0, L0: 100.46, P: 365.256, r: 13.2, km: 6371, glow: '#6cc0ff' },
-			{ name: 'Mars', label: 'Mars', url: 'https://science.nasa.gov/mars', a: 1.524, L0: 355.45, P: 686.98, r: 11.3, km: 3390, glow: '#ff8a5c' },
-			{ name: 'Jupiter', label: 'Jupiter', url: 'https://science.nasa.gov/jupiter', a: 5.203, L0: 34.40, P: 4332.59, r: 18.8, km: 69911, glow: '#f0c08c' },
-			{ name: 'Saturn', label: 'Saturn', url: 'https://science.nasa.gov/saturn', a: 9.537, L0: 49.94, P: 10759.22, r: 16.7, km: 58232, glow: '#f2d898', rings: 'saturn', ringOpacity: 0.5 },
-			{ name: 'Uranus', label: 'Uranus', url: 'https://science.nasa.gov/uranus', a: 19.19, L0: 313.23, P: 30688.5, r: 15.1, km: 25362, glow: '#9ee8ee', rings: 'uranus' },
-			{ name: 'Neptune', label: 'Neptune', url: 'https://science.nasa.gov/neptune', a: 30.07, L0: 304.88, P: 60182, r: 14.9, km: 24622, glow: '#6d8dff' },
-			{ name: 'Pluto', label: 'Pluto', url: 'https://science.nasa.gov/pluto', a: 39.48, L0: 238.93, P: 90560, r: 8.8, km: 1188, glow: '#e8cfae', inc: 17.1 * DEG, node: 110.3 * DEG },
+			{ name: 'Mercury', label: 'Mercury', url: null, a: 0.387, L0: 252.25, P: 87.969, r: 9.8, km: 2440, glow: '#d9c8b4' },
+			{ name: 'Venus', label: 'Venus', url: null, a: 0.723, L0: 181.98, P: 224.701, r: 12.9, km: 6052, glow: '#ffd892' },
+			{ name: 'Earth', label: 'Earth', url: null, a: 1.0, L0: 100.46, P: 365.256, r: 13.2, km: 6371, glow: '#6cc0ff' },
+			{ name: 'Mars', label: 'Mars', url: null, a: 1.524, L0: 355.45, P: 686.98, r: 11.3, km: 3390, glow: '#ff8a5c' },
+			{ name: 'Jupiter', label: 'Jupiter', url: null, a: 5.203, L0: 34.40, P: 4332.59, r: 18.8, km: 69911, glow: '#f0c08c' },
+			{ name: 'Saturn', label: 'Saturn', url: null, a: 9.537, L0: 49.94, P: 10759.22, r: 16.7, km: 58232, glow: '#f2d898', rings: 'saturn', ringOpacity: 0.5 },
+			{ name: 'Uranus', label: 'Uranus', url: null, a: 19.19, L0: 313.23, P: 30688.5, r: 15.1, km: 25362, glow: '#9ee8ee', rings: 'uranus' },
+			{ name: 'Neptune', label: 'Neptune', url: null, a: 30.07, L0: 304.88, P: 60182, r: 14.9, km: 24622, glow: '#6d8dff' },
+			{ name: 'Pluto', label: 'Pluto', url: null, a: 39.48, L0: 238.93, P: 90560, r: 8.8, km: 1188, glow: '#e8cfae', inc: 17.1 * DEG, node: 110.3 * DEG },
 		],
 
 		// Compressed but proportioned spacing (scene units). Real distances span 100x (0.39 to 39.5 AU), too much to show with
@@ -193,6 +205,34 @@ const SOLAR_DATA = (() => {
 		// fits inside Mercury's orbit (true spacing puts Mercury only ~6 scene units out); maxZoom = zoom limit in this mode
 		// (higher than view.maxZoom, to reach the crowded inner planets); glide = seconds to ease between the two layouts.
 		trueOrbits: { sizeFactor: 0.1, maxZoom: 80, glide: 1.2 },
+
+		// Information card, shown when a body with no url is clicked. type = kind of body; day = how long one turn on its axis
+		// takes; temperature = typical surface (or cloud-top) temperature; moons = number of known moons (discoveries add more
+		// from time to time, so check before relying on it); about = one-line description.
+		// The card also shows the diameter (from km), distance from the Sun (from a) and length of year (from P), plus the
+		// current distance from Earth, which follows the simulated date.
+		info: {
+			Sun: { type: 'Star', day: 'About 25 days at the equator', temperature: '5,500 °C at the surface', moons: null,
+				about: 'A middle-aged yellow dwarf star holding 99.8% of the solar system\'s mass.' },
+			Mercury: { type: 'Rocky planet', day: '58.6 days', temperature: '−180 to 430 °C', moons: 0,
+				about: 'The smallest planet and the closest to the Sun, with almost no atmosphere to hold heat.' },
+			Venus: { type: 'Rocky planet', day: '243 days (spins backwards)', temperature: '464 °C', moons: 0,
+				about: 'The hottest planet: its thick carbon dioxide atmosphere traps heat in a runaway greenhouse.' },
+			Earth: { type: 'Rocky planet', day: '23.9 hours', temperature: '15 °C on average', moons: 1,
+				about: 'Our home, and the only world known to have liquid water on its surface and life.' },
+			Mars: { type: 'Rocky planet', day: '24.6 hours', temperature: '−65 °C on average', moons: 2,
+				about: 'A cold desert world with the largest volcano in the solar system, Olympus Mons.' },
+			Jupiter: { type: 'Gas giant', day: '9.9 hours', temperature: '−110 °C at the cloud tops', moons: 95,
+				about: 'The largest planet, more than twice as massive as all the others combined, with its Great Red Spot storm.' },
+			Saturn: { type: 'Gas giant', day: '10.7 hours', temperature: '−140 °C at the cloud tops', moons: 274,
+				about: 'Famous for its bright rings of ice and rock; it is the least dense planet.' },
+			Uranus: { type: 'Ice giant', day: '17.2 hours (spins backwards)', temperature: '−195 °C at the cloud tops', moons: 28,
+				about: 'Tipped on its side, so each pole spends 42 years in sunlight and then 42 in darkness.' },
+			Neptune: { type: 'Ice giant', day: '16.1 hours', temperature: '−200 °C at the cloud tops', moons: 16,
+				about: 'The windiest planet, with storms of up to 2,000 km/h, found by mathematics before it was seen.' },
+			Pluto: { type: 'Dwarf planet', day: '6.4 days (spins backwards)', temperature: '−225 °C', moons: 5,
+				about: 'An icy world in the Kuiper Belt with a heart-shaped glacier of nitrogen ice.' },
+		},
 
 		orbitRadius: { Mercury: 62, Venus: 94, Earth: 124, Mars: 166, Jupiter: 238, Saturn: 316, Uranus: 422, Neptune: 534, Pluto: 620 },
 

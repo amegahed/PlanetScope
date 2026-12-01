@@ -153,7 +153,11 @@ body {
 	--scene-label: #7f9bff;                    /* planet labels (see SOLAR_DATA.labels in data.js) */
 	--scene-label-hover: #ff8a3d;              /* hovered planet labels and the Sun's label */
 	--scene-star: rgb(220, 228, 255);
-	--scene-star-opacity: 1;
+	--scene-star-opacity: 1.5;                 /* above 1 lifts the faint stars (bright ones just stay solid) */
+	--scene-star-tint: 0.55;                   /* how far stars take on their real colors (blue-white to orange) */
+	--scene-star-size: 1.2;                    /* star size multiplier */
+	--scene-constellation: rgba(130, 150, 220, 0.22);
+	--scene-constellation-label: rgba(150, 165, 220, 0.45);
 	--scene-orbit: rgba(150, 165, 220, 0.16);
 	--scene-belt: rgb(196, 182, 160);
 	--scene-glow-blend: lighter;               /* glows add light on the dark sky */
@@ -161,15 +165,19 @@ body {
 	color: var(--ink);
 	-webkit-font-smoothing: antialiased;
 }
-/* Light theme: a pale sky with faint slate "stars", darker orbit lines and rocks, and glows painted normally
+/* Light theme: a pale sky with dark stars, darker orbit lines and rocks, and glows painted normally
    (adding light would wash out to white on a light background) */
 :root[data-theme="light"] .orrery {
 	--space: var(--bg);
 	--ink: var(--text);
 	--scene-label: var(--primary);
 	--scene-label-hover: var(--secondary-text);
-	--scene-star: rgb(110, 125, 170);
-	--scene-star-opacity: 0.45;
+	--scene-star: rgb(12, 16, 32);                /* dark stars on the pale sky */
+	--scene-star-opacity: 1.6;                    /* above 1 lifts the faint stars (bright ones just stay solid) */
+	--scene-star-size: 1.35;                      /* dark dots need to be bigger than light ones to read as well */
+	--scene-star-tint: 0;
+	--scene-constellation: rgba(40, 55, 110, 0.2);
+	--scene-constellation-label: rgba(40, 55, 110, 0.5);
 	--scene-orbit: rgba(60, 80, 150, 0.22);
 	--scene-belt: rgb(135, 115, 90);
 	--scene-glow-blend: source-over;
@@ -254,6 +262,21 @@ body {
 .orrery .panel button.date { cursor: text; }
 .orrery .panel button.date:hover { background: var(--bg-alt); color: var(--text); border-color: var(--border); }
 .orrery .date-edit input[type="date"] { border-color: var(--border); background: var(--bg-alt); min-width: 0; }
+
+/* Information card: shown at the top right when a body without a url is clicked (main.js, showInfo) */
+.orrery .info-card { position: absolute; top: 12px; right: 12px; z-index: 3; width: 340px; max-width: calc(100% - 24px); max-height: calc(100% - 24px); overflow-y: auto; gap: 10px; }
+.orrery .info-card .card-head { height: auto; }
+.orrery .info-name { margin: 0; font: 700 1.25rem var(--font-body); }    /* colored with the body's glow color */
+.orrery .info-close {
+	display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; margin: 0; border: 0; border-radius: 999px;
+	background: transparent; color: var(--text-muted); cursor: pointer;
+}
+.orrery .info-close:hover { background: var(--bg-alt); color: var(--secondary-text); }
+.orrery .info-type { margin: 0; font: 700 0.75rem var(--font-body); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
+.orrery .info-facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; font: 0.85rem/1.35 var(--font-body); }
+.orrery .info-facts dt { color: var(--text-muted); }
+.orrery .info-facts dd { margin: 0; color: var(--text); font-variant-numeric: tabular-nums; }
+.orrery .info-about { margin: 0; font: 0.9rem/1.45 var(--font-body); color: var(--text); }
 
 /* Controls button: bottom center, with the panel's background so it reads over the scene in both themes; hidden while the panel is open */
 .orrery .show-hud {
