@@ -34,8 +34,8 @@
           <canvas id="sky" tabindex="0" aria-label="Animated solar system seen from above and to the side"></canvas>
         </div>
         <aside class="panel" id="panel" aria-label="Controls">
-          <section class="card" aria-labelledby="animationTitle">
-            <div class="card-head"><h2 class="card-title" id="animationTitle">Animation</h2></div>
+          <section class="card" aria-labelledby="timeTitle">
+            <div class="card-head"><h2 class="card-title" id="timeTitle">Time</h2></div>
             <form class="date-edit" id="goDate">
               <button class="date" id="dateOut" type="button" title="Simulated date (UTC). Click to change it."></button>
               <input id="dateIn" type="date" required aria-label="Go to date (UTC)" hidden>
@@ -48,7 +48,7 @@
               <input id="speed" type="range" min="0" max="100" step="any" value="48.9235"></label>
           </section>
           <section class="card" aria-labelledby="viewingTitle">
-            <div class="card-head"><h2 class="card-title" id="viewingTitle">Viewing</h2></div>
+            <div class="card-head"><h2 class="card-title" id="viewingTitle">View</h2></div>
             <label class="field" for="centerOn"><span class="field-head">Center on</span> <select id="centerOn"></select></label>
             <div class="row">
               <button id="labels" type="button" aria-pressed="true">Labels</button>
@@ -57,7 +57,7 @@
             <button id="reset" type="button">Reset view</button>
           </section>
           <section class="card" aria-labelledby="scalingTitle">
-            <div class="card-head"><h2 class="card-title" id="scalingTitle">Scaling</h2></div>
+            <div class="card-head"><h2 class="card-title" id="scalingTitle">Scale</h2></div>
             <button id="trueOrbits" type="button" aria-pressed="false">Orbits to scale</button>
             <button id="toScale" type="button" aria-pressed="false">Planets to scale</button>
             <label class="field" for="exaggeration"><span class="field-head">Size exaggeration <output id="exaggerationOut">5×</output></span>
