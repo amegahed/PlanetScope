@@ -389,49 +389,66 @@ const SOLAR_DATA = (() => {
 		},
 
 		// Moons (not clickable). name = matches its surfaces.bodies entry; parent = the planet it circles;
-		// orbitDays = time for one orbit (real values, in days); phase = its angle around the planet at J2000 (degrees, approximate);
-		// distance = from the planet's centre (scene units; stylized, keep it outside the planet, its atmosphere and rings);
+		// orbit = its real orbit, from JPL's planetary satellite mean elements (ssd.jpl.nasa.gov/sats/elem, epoch J2000), so it is
+		// where the real moon is on any date: ref = the reference plane ('ecliptic', 'equator' = the planet's equator, or a Laplace
+		// plane given by its pole [right ascension, declination]); node = longitude of the ascending node, measured from where the
+		// reference plane crosses Earth's equator (ICRF); i = inclination to it (over 90 = orbits backwards, like Triton);
+		// w = argument of periapsis; M = mean anomaly at J2000; e = eccentricity (degrees, except e); P = sidereal period (days);
+		// n = mean motion (deg/day), where the measured rate differs from the table's period (Jupiter's moons, Triton);
+		// Papsis / Pnode = periods (years) over which the periapsis advances and the node turns (0 = not given).
+		// Accuracy: the Moon to within a few degrees (its main eccentricity term only; full moons and eclipses land within hours),
+		// the others to within a few degrees over decades. Their orbits are drawn circular, at a stylized distance:
 		// r = radius (scene units); minPixels = smallest drawn radius (pixels);
-		// realSpeed = true to move at the true simulated speed, ignoring controls.maxMoonSpeed; false to use the capped moon clock;
-		// equatorial = orbits in the planet's equator plane (true: tilts with the planet, like its rings) or the orbital plane (false);
-		// inclination = optional tilt of the orbit away from the planet's equator (degrees, about the same axis as the planet's tilt;
-		// over 90 = the moon orbits backwards, like Triton); a moon with an inclination orbits its planet's equator plane tilted by it;
-		// shading = as in the shading section above (tilt / pole are ignored for equatorial moons: they share the planet's axis, so they stay
-		// tidally locked, always showing the planet the same face)
+		// realSpeed = true to move at the true simulated speed, ignoring controls.maxMoonSpeed (needed for real positions);
+		// false to use the capped moon clock;
+		// shading = as in the shading section above (tilt and pole are ignored: each moon spins about its orbit's axis, once per
+		// orbit, so it is tidally locked, always showing its planet the same face)
 		moons: [
-			{ name: 'Moon', parent: 'Earth', orbitDays: 27.32, phase: 0, distance: 19, r: 2.2, km: 1737, minPixels: 1.8, equatorial: false, realSpeed: true,
+			{ name: 'Moon', parent: 'Earth', distance: 19, r: 2.2, km: 1737, minPixels: 1.8, realSpeed: true,
+				orbit: { ref: 'ecliptic', e: 0.0554, w: 318.15, M: 135.27, i: 5.16, node: 125.08, P: 27.322, Papsis: 5.997, Pnode: 18.600 },
 				shading: { tilt: 6.7 * DEG, spin: 0, limb: 0.05, atmo: null, atmoK: 0 } },
 
 			// Jupiter's Galilean moons (Io, Europa and Ganymede are in a 1:2:4 orbital resonance)
-			{ name: 'Io', parent: 'Jupiter', orbitDays: 1.769, phase: 106.1, distance: 25.5, r: 1.9, km: 1822, minPixels: 1.5, equatorial: true, realSpeed: true,
+			{ name: 'Io', parent: 'Jupiter', distance: 25.5, r: 1.9, km: 1822, minPixels: 1.5, realSpeed: true,
+				orbit: { ref: [268.1, 64.5], e: 0.004, w: 49.1, M: 330.9, i: 0.0, node: 0.0, P: 1.769138, n: 203.4889538, Papsis: 1.333, Pnode: 0 },
 				shading: { spin: 0, limb: 0.1, atmo: null, atmoK: 0 } },
-			{ name: 'Europa', parent: 'Jupiter', orbitDays: 3.551, phase: 175.7, distance: 29.5, r: 1.7, km: 1561, minPixels: 1.4, equatorial: true, realSpeed: true,
+			{ name: 'Europa', parent: 'Jupiter', distance: 29.5, r: 1.7, km: 1561, minPixels: 1.4, realSpeed: true,
+				orbit: { ref: [268.1, 64.5], e: 0.009, w: 45.0, M: 345.4, i: 0.5, node: 184.0, P: 3.551181, n: 101.3747235, Papsis: 1.394, Pnode: 30.202 },
 				shading: { spin: 0, limb: 0.06, atmo: null, atmoK: 0 } },
-			{ name: 'Ganymede', parent: 'Jupiter', orbitDays: 7.155, phase: 120.6, distance: 34, r: 2.5, km: 2634, minPixels: 1.8, equatorial: true, realSpeed: true,
+			{ name: 'Ganymede', parent: 'Jupiter', distance: 34, r: 2.5, km: 2634, minPixels: 1.8, realSpeed: true,
+				orbit: { ref: [268.2, 64.6], e: 0.001, w: 198.3, M: 324.8, i: 0.2, node: 58.5, P: 7.154553, n: 50.3176081, Papsis: 68.301, Pnode: 137.812 },
 				shading: { spin: 0, limb: 0.08, atmo: null, atmoK: 0 } },
-			{ name: 'Callisto', parent: 'Jupiter', orbitDays: 16.689, phase: 84.4, distance: 40, r: 2.3, km: 2410, minPixels: 1.7, equatorial: true, realSpeed: true,
+			{ name: 'Callisto', parent: 'Jupiter', distance: 40, r: 2.3, km: 2410, minPixels: 1.7, realSpeed: true,
+				orbit: { ref: [268.7, 64.8], e: 0.007, w: 43.8, M: 87.4, i: 0.3, node: 309.1, P: 16.689018, n: 21.5710715, Papsis: 277.921, Pnode: 577.264 },
 				shading: { spin: 0, limb: 0.08, atmo: null, atmoK: 0 } },
 
 			// Saturn's largest moon, wrapped in thick orange haze; it orbits outside the rings, in their plane
-			{ name: 'Titan', parent: 'Saturn', orbitDays: 15.945, phase: 15, distance: 46, r: 2.5, km: 2575, minPixels: 1.8, equatorial: true, realSpeed: true,
+			{ name: 'Titan', parent: 'Saturn', distance: 46, r: 2.5, km: 2575, minPixels: 1.8, realSpeed: true,
+				orbit: { ref: [36.4, 84.0], e: 0.029, w: 78.3, M: 11.7, i: 0.3, node: 78.6, P: 15.945448, Papsis: 346.680, Pnode: 687.370 },
 				shading: { spin: 0, limb: 0.3, atmo: [1, 0.72, 0.38], atmoK: 0.6 } },
 
 			// Uranus's five large moons. They orbit in its equator plane, so they share its extreme tilt (97.8°) and circle it
-			// almost at right angles to its orbit. Distances are stylized (outside the rings); periods are real.
-			{ name: 'Miranda', parent: 'Uranus', orbitDays: 1.413, phase: 40, distance: 31, r: 0.8, km: 236, minPixels: 1, equatorial: true, realSpeed: true,
+			// almost at right angles to its orbit. Distances are stylized (outside the rings).
+			{ name: 'Miranda', parent: 'Uranus', distance: 31, r: 0.8, km: 236, minPixels: 1, realSpeed: true,
+				orbit: { ref: 'equator', e: 0.001, w: 154.8, M: 73.0, i: 4.4, node: 100.9, P: 1.413479, Papsis: 8.939, Pnode: 17.787 },
 				shading: { spin: 0, limb: 0.08, atmo: null, atmoK: 0 } },
-			{ name: 'Ariel', parent: 'Uranus', orbitDays: 2.520, phase: 150, distance: 35, r: 1.25, km: 579, minPixels: 1.2, equatorial: true, realSpeed: true,
+			{ name: 'Ariel', parent: 'Uranus', distance: 35, r: 1.25, km: 579, minPixels: 1.2, realSpeed: true,
+				orbit: { ref: 'equator', e: 0.001, w: 9.6, M: 193.5, i: 0.0, node: 0.0, P: 2.520379, Papsis: 28.901, Pnode: 0 },
 				shading: { spin: 0, limb: 0.08, atmo: null, atmoK: 0 } },
-			{ name: 'Umbriel', parent: 'Uranus', orbitDays: 4.144, phase: 260, distance: 39, r: 1.25, km: 585, minPixels: 1.2, equatorial: true, realSpeed: true,
+			{ name: 'Umbriel', parent: 'Uranus', distance: 39, r: 1.25, km: 585, minPixels: 1.2, realSpeed: true,
+				orbit: { ref: 'equator', e: 0.004, w: 183.4, M: 253.0, i: 0.1, node: 174.8, P: 4.144177, Papsis: 64.126, Pnode: 129.945 },
 				shading: { spin: 0, limb: 0.08, atmo: null, atmoK: 0 } },
-			{ name: 'Titania', parent: 'Uranus', orbitDays: 8.706, phase: 10, distance: 45, r: 1.5, km: 789, minPixels: 1.3, equatorial: true, realSpeed: true,
+			{ name: 'Titania', parent: 'Uranus', distance: 45, r: 1.5, km: 789, minPixels: 1.3, realSpeed: true,
+				orbit: { ref: 'equator', e: 0.002, w: 184.0, M: 68.1, i: 0.1, node: 29.5, P: 8.705869, Papsis: 579.928, Pnode: 1644.649 },
 				shading: { spin: 0, limb: 0.08, atmo: null, atmoK: 0 } },
-			{ name: 'Oberon', parent: 'Uranus', orbitDays: 13.463, phase: 200, distance: 51, r: 1.45, km: 761, minPixels: 1.3, equatorial: true, realSpeed: true,
+			{ name: 'Oberon', parent: 'Uranus', distance: 51, r: 1.45, km: 761, minPixels: 1.3, realSpeed: true,
+				orbit: { ref: 'equator', e: 0.002, w: 132.2, M: 143.6, i: 0.1, node: 76.8, P: 13.463237, Papsis: 158.604, Pnode: 192.798 },
 				shading: { spin: 0, limb: 0.08, atmo: null, atmoK: 0 } },
 
 			// Neptune's largest moon, probably a captured Kuiper Belt object: it orbits backwards (retrograde), tilted 157° to
-			// Neptune's equator
-			{ name: 'Triton', parent: 'Neptune', orbitDays: 5.877, phase: 300, distance: 30, r: 2.0, km: 1353, minPixels: 1.5, equatorial: true, inclination: 157, realSpeed: true,
+			// Neptune's equator. Its table period (5.8792 days) is replaced by the measured one.
+			{ name: 'Triton', parent: 'Neptune', distance: 30, r: 2.0, km: 1353, minPixels: 1.5, realSpeed: true,
+				orbit: { ref: 'equator', e: 0.000, w: 0.0, M: 63.0, i: 157.3, node: 177.7, P: 5.876854, Papsis: 675.2, Pnode: 299.4 },
 				shading: { spin: 0, limb: 0.12, atmo: [0.75, 0.85, 1], atmoK: 0.08 } },
 		],
 
