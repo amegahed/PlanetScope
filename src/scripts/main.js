@@ -1468,9 +1468,15 @@
 		return { e, a, n, Ecut, halfDays, timeScale: COMET.timeScale || 1, clock: 0, next: COMET.firstDelay, pass: null, color: COMET.color.join(',') };
 	})();
 
+	// days can be negative (Reverse): a pass then rewinds along its path and ends once it's back before its start, and no
+	// new comet arrives until time runs forward again
 	function updateComet(days) {
 		if (!comet) return;
 		comet.clock += days;
+		if (comet.pass && comet.clock < comet.pass.t0) {
+			comet.pass = null;
+			comet.next = comet.clock + COMET.minGap + Math.random() * (COMET.maxGap - COMET.minGap);
+		}
 		if (comet.pass && (comet.clock - comet.pass.t0) * comet.timeScale > 2 * comet.halfDays) {
 			comet.pass = null;
 			comet.next = comet.clock + COMET.minGap + Math.random() * (COMET.maxGap - COMET.minGap);
@@ -1603,22 +1609,42 @@
 	let last = performance.now();
 
 	// Advance simulation time by real elapsed time x speed (capped so a background tab doesn't jump far), then draw
+	// Date changes (the arrows, Today, typing a date) glide to the new date instead of jumping: state.days eases out to the
+	// target over 0.35 s for a day, growing with the size of the jump to at most 1.5 s. Another change mid-glide carries on
+	// from wherever it has got to (so holding an arrow runs smoothly). Instant with reduced motion.
+	let timeGlide = null;
+	function glideTo(days) {
+		if (reduced) { const d = days - state.days; state.days = days; state.moonDays += d; updateComet(d); timeGlide = null; return; }
+		const dist = Math.abs(days - state.days);
+		timeGlide = { from: state.days, to: days, t0: performance.now(), dur: clamp(0.35 + 0.3 * Math.log10(1 + dist), 0.35, 1.5) * 1000 };
+	}
+	const glideTarget = () => timeGlide ? timeGlide.to : state.days;
+	function stepGlide(now) {
+		if (!timeGlide) return;
+		const g = timeGlide, u = clamp((now - g.t0) / g.dur, 0, 1), e = 1 - (1 - u) ** 3;    // ease out
+		const d = g.from + (g.to - g.from) * e - state.days;
+		state.days += d; state.moonDays += d;
+		updateComet(d);
+		if (u >= 1) timeGlide = null;
+	}
+
 	function frame(now) {
 		const dt = Math.min(0.1, (now - last) / 1000); last = now;
-		stepOrbitMix(dt); stepSizeMix(dt);
-		if (state.playing) {
-			state.days += dt * state.speed;
-			updateComet(dt * state.speed);
+		stepOrbitMix(dt); stepSizeMix(dt); stepGlide(now);
+		if (state.playing && !timeGlide) {    // the clock waits while a date change glides
+			const dir = state.reverse ? -1 : 1;    // Reverse runs every clock backwards
+			state.days += dir * dt * state.speed;
+			updateComet(dir * dt * state.speed);
 
 			// Planet spin follows simulated time, but above SPIN_MAX_SPEED days/s it stops speeding up:
 			// faster than that, surfaces turn so far between frames that they flicker or appear to spin backwards
-			state.spinDays += dt * Math.min(state.speed, SPIN_MAX_SPEED);
+			state.spinDays += dir * dt * Math.min(state.speed, SPIN_MAX_SPEED);
 
 			// The corona's streamers follow simulated time too, capped at sun.streamers.maxSpeed days/s so they don't flicker
-			if (ST) state.coronaDays += dt * Math.min(state.speed, ST.maxSpeed);
+			if (ST) state.coronaDays += dir * dt * Math.min(state.speed, ST.maxSpeed);
 
 			// Moons run on their own clock, capped at controls.maxMoonSpeed days/s so the fast inner moons don't whirl
-			state.moonDays += dt * Math.min(state.speed, CTRL.maxMoonSpeed);
+			state.moonDays += dir * dt * Math.min(state.speed, CTRL.maxMoonSpeed);
 		}
 		render(now / 1000);
 		syncDate();
@@ -1679,7 +1705,7 @@
 			const t = new Date(0);
 			t.setUTCFullYear(+m[1], +m[2] - 1, +m[3]);    // setUTCFullYear, unlike Date.UTC, keeps years 0-99 as written
 			t.setUTCHours(0, 0, 0, 0);
-			state.days = state.moonDays = (t.getTime() - J2000) / DAY;
+			glideTo((t.getTime() - J2000) / DAY);
 		}
 		const hadFocus = document.activeElement === dateIn;
 		dateIn.hidden = true; dateOut.hidden = false;
@@ -1775,7 +1801,29 @@
 		syncFov();
 	});
 	syncFov();
-	document.getElementById('today').addEventListener('click', () => { state.days = state.moonDays = nowDays(); });
+	document.getElementById('today').addEventListener('click', () => glideTo(nowDays()));
+
+	// Reverse toggle: runs time backwards at the current speed (not remembered between visits; shared links carry it)
+	const reverseBtn = document.getElementById('reverse');
+	const syncReverse = () => reverseBtn.setAttribute('aria-pressed', !!state.reverse);
+	reverseBtn.addEventListener('click', () => { state.reverse = !state.reverse; syncReverse(); });
+	syncReverse();
+
+	// Back / Forward: one day per press, repeating while held (after a short pause, 12 days a second). Keyboard presses
+	// (Enter, Space) step once each.
+	const stepDays = n => glideTo(glideTarget() + n);
+	for (const [id, n] of [['stepBack', -1], ['stepForward', 1]]) {
+		const btn = document.getElementById(id);
+		let hold = 0, repeat = 0;
+		const stop = () => { clearTimeout(hold); clearInterval(repeat); hold = repeat = 0; };
+		btn.addEventListener('pointerdown', e => {
+			if (e.button !== 0) return;
+			stop(); stepDays(n);
+			hold = setTimeout(() => { repeat = setInterval(() => stepDays(n), 1000 / 12); }, 400);
+		});
+		for (const ev of ['pointerup', 'pointerleave', 'pointercancel', 'blur']) btn.addEventListener(ev, stop);
+		btn.addEventListener('click', e => { if (e.detail === 0) stepDays(n); });    // keyboard (pointer presses already stepped)
+	}
 	document.getElementById('reset').addEventListener('click', () => { Object.assign(state, DEFAULT_VIEW); setCenter(START_CENTER); });
 
 	// Center selector: the Sun (value '') or any planet
@@ -1806,6 +1854,7 @@
 		p.set('fov', round(state.fov, 1));
 		p.set('speed', round(state.speed, 3));
 		p.set('play', state.playing ? 1 : 0);
+		if (state.reverse) p.set('reverse', 1);
 		p.set('show', Object.keys(SHOW).filter(k => state[SHOW[k]]).join(','));
 		p.set('scale', [state.trueOrbits && 'orbits', state.toScale && 'planets'].filter(Boolean).join(','));
 		if (state.toScale) p.set('exaggeration', round(state.exaggeration, 2));
@@ -1819,7 +1868,7 @@
 		if (m) {
 			const t = new Date(0);
 			t.setUTCFullYear(+m[1], +m[2] - 1, +m[3]); t.setUTCHours(0, 0, 0, 0);
-			if (Number.isFinite(t.getTime())) { state.days = state.moonDays = (t.getTime() - J2000) / DAY; shownDay = null; }
+			if (Number.isFinite(t.getTime())) { timeGlide = null; state.days = state.moonDays = (t.getTime() - J2000) / DAY; shownDay = null; }
 		}
 		if (p.has('center')) {
 			const body = PLANETS.find(b => b.name.toLowerCase() === p.get('center').toLowerCase()) || null;
@@ -1837,6 +1886,7 @@
 			speedIn.value = (Math.log10(speed) - lo) / (hi - lo) * 100; syncSpeed();
 		}
 		if (p.has('play')) { state.playing = p.get('play') === '1'; syncPlay(); }
+		state.reverse = p.get('reverse') === '1'; syncReverse();
 		if (p.has('show')) {
 			const on = new Set(p.get('show').split(',').map(s => s.trim().toLowerCase()));
 			for (const k of Object.keys(SHOW)) { state[SHOW[k]] = on.has(k); SHOW_BTN[k].setAttribute('aria-pressed', state[SHOW[k]]); }

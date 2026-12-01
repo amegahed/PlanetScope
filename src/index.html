@@ -69,16 +69,21 @@
         <aside class="panel" id="panel" aria-label="Controls">
           <section class="card" aria-labelledby="timeTitle">
             <div class="card-head"><h2 class="card-title" id="timeTitle"><i class="card-icon fa-solid fa-clock" aria-hidden="true"></i>Time</h2></div>
-            <form class="date-edit" id="goDate">
-              <button class="date" id="dateOut" type="button" title="Simulated date (UTC). Click to change it."></button>
-              <input id="dateIn" type="date" required aria-label="Go to date (UTC)" hidden>
-            </form>
+            <div class="date-row">
+              <button class="date-step" id="stepBack" type="button" aria-label="One day back" title="One day back (hold to keep going)"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
+              <form class="date-edit" id="goDate">
+                <button class="date" id="dateOut" type="button" title="Simulated date (UTC). Click to change it."></button>
+                <input id="dateIn" type="date" required aria-label="Go to date (UTC)" hidden>
+              </form>
+              <button class="date-step" id="stepForward" type="button" aria-label="One day forward" title="One day forward (hold to keep going)"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+            </div>
             <div class="row">
               <button class="play" id="play" type="button"><i class="btn-icon fa-solid fa-pause" aria-hidden="true"></i><span class="btn-label">Pause</span></button>
               <button id="today" type="button"><i class="btn-icon fa-solid fa-calendar-day" aria-hidden="true"></i><span class="btn-label">Today</span></button>
             </div>
             <label class="field" for="speed"><span class="field-head">Speed <output id="speedOut">7 days/s</output></span>
               <input id="speed" type="range" min="0" max="100" step="any" value="48.9235"></label>
+            <button id="reverse" type="button" aria-pressed="false" title="Run time backwards"><i class="btn-icon fa-solid fa-backward" aria-hidden="true"></i><span class="btn-label">Reverse</span></button>
           </section>
           <section class="card" aria-labelledby="viewingTitle">
             <div class="card-head"><h2 class="card-title" id="viewingTitle"><i class="card-icon fa-solid fa-eye" aria-hidden="true"></i>View</h2></div>

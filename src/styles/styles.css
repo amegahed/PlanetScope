@@ -821,8 +821,36 @@ a.icon-button {
 }
 
 /* The date: a button showing the simulated date; clicked, it becomes a date field of the same size (main.js swaps them) */
+/* The date between its one-day-back / forward arrows */
+.orrery .date-row {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	margin: 0 -0.4rem;
+}
+
+.orrery .panel button.date-step {
+	flex: none;
+	display: inline-grid;
+	place-items: center;
+	width: 30px;
+	height: 30px;
+	padding: 0;
+	border-radius: 999px;
+	color: var(--primary);
+	background: transparent;
+	font-size: 14px;
+}
+
+.orrery .panel button.date-step:hover {
+	background: var(--bg-alt);
+	color: var(--secondary-text);
+}
+
 .orrery .date-edit {
 	display: flex;
+	flex: 1;
+	min-width: 0;
 	margin: 0;
 	min-height: 2.6rem;
 }
@@ -832,12 +860,12 @@ a.icon-button {
 	font: 600 1.35rem/1.2 var(--font-body);
 	color: var(--text);
 	font-variant-numeric: tabular-nums;
-	text-align: left;
+	text-align: center;
 	border: 1px solid transparent;
 	border-radius: 10px;
-	padding: 0.3rem 0.5rem;
-	margin: 0 -0.5rem;
-	width: calc(100% + 1rem);
+	padding: 0.3rem 0.4rem;
+	margin: 0;
+	width: 100%;
 	background: transparent;
 }
 
