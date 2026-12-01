@@ -236,7 +236,7 @@ const SOLAR_DATA = (() => {
 		// planets' orbits; higher than view.maxZoom, to reach the crowded inner planets); glide = seconds to ease between layouts.
 		trueOrbits: { anchor: 'Jupiter', sizeFactor: 0.28, minZoom: 0.15, maxZoom: 80, glide: 1.2 },
 
-		// Information card, shown when a body with no url is clicked. type = kind of body; day = how long one turn on its axis
+		// Information card, shown when a body with no url (or a moon) is clicked. type = kind of body; day = how long one turn on its axis
 		// takes; temperature = typical surface (or cloud-top) temperature; moons = number of known moons (discoveries add more
 		// from time to time, so check before relying on it); about = one-line description.
 		// The card also shows the diameter (from km), distance from the Sun (from a) and length of year (from P), plus the
@@ -262,6 +262,32 @@ const SOLAR_DATA = (() => {
 				about: 'The windiest planet, with storms of up to 2,000 km/h, found by mathematics before it was seen.' },
 			Pluto: { type: 'Dwarf planet', day: '6.4 days (spins backwards)', temperature: '−225 °C', moons: 5,
 				about: 'An icy world in the Kuiper Belt with a heart-shaped glacier of nitrogen ice.' },
+
+			// Moons (temperatures are approximate surface averages)
+			Moon: { type: 'Moon of Earth', temperature: 'About −20 °C on average (−173 to 127 °C)',
+				about: 'Earth\'s only natural satellite, probably formed from debris when a Mars-sized body struck the young Earth.' },
+			Io: { type: 'Moon of Jupiter', temperature: 'About −143 °C (lava up to 1,600 °C)',
+				about: 'The most volcanically active world known, heated by Jupiter\'s tides; hundreds of volcanoes keep repaving it.' },
+			Europa: { type: 'Moon of Jupiter', temperature: 'About −160 °C',
+				about: 'A shell of ice over a global ocean of salty water, one of the most promising places to look for life.' },
+			Ganymede: { type: 'Moon of Jupiter', temperature: 'About −163 °C',
+				about: 'The largest moon in the solar system, bigger than Mercury, and the only one with its own magnetic field.' },
+			Callisto: { type: 'Moon of Jupiter', temperature: 'About −139 °C',
+				about: 'One of the most heavily cratered surfaces known, ancient and almost unchanged for four billion years.' },
+			Titan: { type: 'Moon of Saturn', temperature: 'About −179 °C',
+				about: 'The only moon with a thick atmosphere, and the only other world known to have lakes and rain, of methane.' },
+			Miranda: { type: 'Moon of Uranus', temperature: 'About −187 °C',
+				about: 'A patchwork of strange terrains, with Verona Rupes, a cliff about 20 km high, perhaps the tallest in the solar system.' },
+			Ariel: { type: 'Moon of Uranus', temperature: 'About −213 °C',
+				about: 'The brightest of Uranus\'s moons, with a young surface cut by long canyons.' },
+			Umbriel: { type: 'Moon of Uranus', temperature: 'About −198 °C',
+				about: 'The darkest of Uranus\'s large moons, old and heavily cratered, with a mysterious bright ring.' },
+			Titania: { type: 'Moon of Uranus', temperature: 'About −203 °C',
+				about: 'Uranus\'s largest moon, crossed by huge faults and canyons.' },
+			Oberon: { type: 'Moon of Uranus', temperature: 'About −198 °C',
+				about: 'The outermost of Uranus\'s large moons, old and heavily cratered, with dark-floored craters.' },
+			Triton: { type: 'Moon of Neptune', temperature: 'About −235 °C, among the coldest surfaces measured',
+				about: 'Orbits backwards, so it is probably a captured Kuiper Belt object; nitrogen geysers erupt from its icy surface.' },
 		},
 
 		orbitRadius: { Mercury: 62, Venus: 94, Earth: 124, Mars: 166, Jupiter: 238, Saturn: 316, Uranus: 422, Neptune: 534, Pluto: 620 },
@@ -394,6 +420,7 @@ const SOLAR_DATA = (() => {
 		// plane given by its pole [right ascension, declination]); node = longitude of the ascending node, measured from where the
 		// reference plane crosses Earth's equator (ICRF); i = inclination to it (over 90 = orbits backwards, like Triton);
 		// w = argument of periapsis; M = mean anomaly at J2000; e = eccentricity (degrees, except e); P = sidereal period (days);
+		// a = real average distance from the planet (km; shown in the information card and used for its distance from Earth);
 		// n = mean motion (deg/day), where the measured rate differs from the table's period (Jupiter's moons, Triton);
 		// Papsis / Pnode = periods (years) over which the periapsis advances and the node turns (0 = not given).
 		// Accuracy: the Moon to within a few degrees (its main eccentricity term only; full moons and eclipses land within hours),
@@ -405,50 +432,50 @@ const SOLAR_DATA = (() => {
 		// orbit, so it is tidally locked, always showing its planet the same face)
 		moons: [
 			{ name: 'Moon', parent: 'Earth', distance: 19, r: 2.2, km: 1737, minPixels: 1.8, realSpeed: true,
-				orbit: { ref: 'ecliptic', e: 0.0554, w: 318.15, M: 135.27, i: 5.16, node: 125.08, P: 27.322, Papsis: 5.997, Pnode: 18.600 },
+				orbit: { a: 384400, ref: 'ecliptic', e: 0.0554, w: 318.15, M: 135.27, i: 5.16, node: 125.08, P: 27.322, Papsis: 5.997, Pnode: 18.600 },
 				shading: { tilt: 6.7 * DEG, spin: 0, limb: 0.05, atmo: null, atmoK: 0 } },
 
 			// Jupiter's Galilean moons (Io, Europa and Ganymede are in a 1:2:4 orbital resonance)
 			{ name: 'Io', parent: 'Jupiter', distance: 25.5, r: 1.9, km: 1822, minPixels: 1.5, realSpeed: true,
-				orbit: { ref: [268.1, 64.5], e: 0.004, w: 49.1, M: 330.9, i: 0.0, node: 0.0, P: 1.769138, n: 203.4889538, Papsis: 1.333, Pnode: 0 },
+				orbit: { a: 421800, ref: [268.1, 64.5], e: 0.004, w: 49.1, M: 330.9, i: 0.0, node: 0.0, P: 1.769138, n: 203.4889538, Papsis: 1.333, Pnode: 0 },
 				shading: { spin: 0, limb: 0.1, atmo: null, atmoK: 0 } },
 			{ name: 'Europa', parent: 'Jupiter', distance: 29.5, r: 1.7, km: 1561, minPixels: 1.4, realSpeed: true,
-				orbit: { ref: [268.1, 64.5], e: 0.009, w: 45.0, M: 345.4, i: 0.5, node: 184.0, P: 3.551181, n: 101.3747235, Papsis: 1.394, Pnode: 30.202 },
+				orbit: { a: 671100, ref: [268.1, 64.5], e: 0.009, w: 45.0, M: 345.4, i: 0.5, node: 184.0, P: 3.551181, n: 101.3747235, Papsis: 1.394, Pnode: 30.202 },
 				shading: { spin: 0, limb: 0.06, atmo: null, atmoK: 0 } },
 			{ name: 'Ganymede', parent: 'Jupiter', distance: 34, r: 2.5, km: 2634, minPixels: 1.8, realSpeed: true,
-				orbit: { ref: [268.2, 64.6], e: 0.001, w: 198.3, M: 324.8, i: 0.2, node: 58.5, P: 7.154553, n: 50.3176081, Papsis: 68.301, Pnode: 137.812 },
+				orbit: { a: 1070400, ref: [268.2, 64.6], e: 0.001, w: 198.3, M: 324.8, i: 0.2, node: 58.5, P: 7.154553, n: 50.3176081, Papsis: 68.301, Pnode: 137.812 },
 				shading: { spin: 0, limb: 0.08, atmo: null, atmoK: 0 } },
 			{ name: 'Callisto', parent: 'Jupiter', distance: 40, r: 2.3, km: 2410, minPixels: 1.7, realSpeed: true,
-				orbit: { ref: [268.7, 64.8], e: 0.007, w: 43.8, M: 87.4, i: 0.3, node: 309.1, P: 16.689018, n: 21.5710715, Papsis: 277.921, Pnode: 577.264 },
+				orbit: { a: 1882700, ref: [268.7, 64.8], e: 0.007, w: 43.8, M: 87.4, i: 0.3, node: 309.1, P: 16.689018, n: 21.5710715, Papsis: 277.921, Pnode: 577.264 },
 				shading: { spin: 0, limb: 0.08, atmo: null, atmoK: 0 } },
 
 			// Saturn's largest moon, wrapped in thick orange haze; it orbits outside the rings, in their plane
 			{ name: 'Titan', parent: 'Saturn', distance: 46, r: 2.5, km: 2575, minPixels: 1.8, realSpeed: true,
-				orbit: { ref: [36.4, 84.0], e: 0.029, w: 78.3, M: 11.7, i: 0.3, node: 78.6, P: 15.945448, Papsis: 346.680, Pnode: 687.370 },
+				orbit: { a: 1221900, ref: [36.4, 84.0], e: 0.029, w: 78.3, M: 11.7, i: 0.3, node: 78.6, P: 15.945448, Papsis: 346.680, Pnode: 687.370 },
 				shading: { spin: 0, limb: 0.3, atmo: [1, 0.72, 0.38], atmoK: 0.6 } },
 
 			// Uranus's five large moons. They orbit in its equator plane, so they share its extreme tilt (97.8°) and circle it
 			// almost at right angles to its orbit. Distances are stylized (outside the rings).
 			{ name: 'Miranda', parent: 'Uranus', distance: 31, r: 0.8, km: 236, minPixels: 1, realSpeed: true,
-				orbit: { ref: 'equator', e: 0.001, w: 154.8, M: 73.0, i: 4.4, node: 100.9, P: 1.413479, Papsis: 8.939, Pnode: 17.787 },
+				orbit: { a: 129846, ref: 'equator', e: 0.001, w: 154.8, M: 73.0, i: 4.4, node: 100.9, P: 1.413479, Papsis: 8.939, Pnode: 17.787 },
 				shading: { spin: 0, limb: 0.08, atmo: null, atmoK: 0 } },
 			{ name: 'Ariel', parent: 'Uranus', distance: 35, r: 1.25, km: 579, minPixels: 1.2, realSpeed: true,
-				orbit: { ref: 'equator', e: 0.001, w: 9.6, M: 193.5, i: 0.0, node: 0.0, P: 2.520379, Papsis: 28.901, Pnode: 0 },
+				orbit: { a: 190929, ref: 'equator', e: 0.001, w: 9.6, M: 193.5, i: 0.0, node: 0.0, P: 2.520379, Papsis: 28.901, Pnode: 0 },
 				shading: { spin: 0, limb: 0.08, atmo: null, atmoK: 0 } },
 			{ name: 'Umbriel', parent: 'Uranus', distance: 39, r: 1.25, km: 585, minPixels: 1.2, realSpeed: true,
-				orbit: { ref: 'equator', e: 0.004, w: 183.4, M: 253.0, i: 0.1, node: 174.8, P: 4.144177, Papsis: 64.126, Pnode: 129.945 },
+				orbit: { a: 265986, ref: 'equator', e: 0.004, w: 183.4, M: 253.0, i: 0.1, node: 174.8, P: 4.144177, Papsis: 64.126, Pnode: 129.945 },
 				shading: { spin: 0, limb: 0.08, atmo: null, atmoK: 0 } },
 			{ name: 'Titania', parent: 'Uranus', distance: 45, r: 1.5, km: 789, minPixels: 1.3, realSpeed: true,
-				orbit: { ref: 'equator', e: 0.002, w: 184.0, M: 68.1, i: 0.1, node: 29.5, P: 8.705869, Papsis: 579.928, Pnode: 1644.649 },
+				orbit: { a: 436298, ref: 'equator', e: 0.002, w: 184.0, M: 68.1, i: 0.1, node: 29.5, P: 8.705869, Papsis: 579.928, Pnode: 1644.649 },
 				shading: { spin: 0, limb: 0.08, atmo: null, atmoK: 0 } },
 			{ name: 'Oberon', parent: 'Uranus', distance: 51, r: 1.45, km: 761, minPixels: 1.3, realSpeed: true,
-				orbit: { ref: 'equator', e: 0.002, w: 132.2, M: 143.6, i: 0.1, node: 76.8, P: 13.463237, Papsis: 158.604, Pnode: 192.798 },
+				orbit: { a: 583511, ref: 'equator', e: 0.002, w: 132.2, M: 143.6, i: 0.1, node: 76.8, P: 13.463237, Papsis: 158.604, Pnode: 192.798 },
 				shading: { spin: 0, limb: 0.08, atmo: null, atmoK: 0 } },
 
 			// Neptune's largest moon, probably a captured Kuiper Belt object: it orbits backwards (retrograde), tilted 157° to
 			// Neptune's equator. Its table period (5.8792 days) is replaced by the measured one.
 			{ name: 'Triton', parent: 'Neptune', distance: 30, r: 2.0, km: 1353, minPixels: 1.5, realSpeed: true,
-				orbit: { ref: 'equator', e: 0.000, w: 0.0, M: 63.0, i: 157.3, node: 177.7, P: 5.876854, Papsis: 675.2, Pnode: 299.4 },
+				orbit: { a: 354800, ref: 'equator', e: 0.000, w: 0.0, M: 63.0, i: 157.3, node: 177.7, P: 5.876854, Papsis: 675.2, Pnode: 299.4 },
 				shading: { spin: 0, limb: 0.12, atmo: [0.75, 0.85, 1], atmoK: 0.08 } },
 		],
 

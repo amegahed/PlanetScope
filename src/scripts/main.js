@@ -1331,9 +1331,20 @@
 		const { th, P } = moonAt(m), q = proj(...P);
 
 		// Tidally locked: the same face always points at its planet
-		const r = Math.max(m.minPixels, m.r * q.k);
+		const r = Math.max(m.minPixels, m.r * q.k), hl = state.hover === m;
+		m.sx = q.x; m.sy = q.y; m.sr = Math.max(r, 4);    // for hit-testing (moons can be clicked for their information card)
 		if (state.lighting) renderBody(m, q.x, q.y, r, norm3([-P[0], -P[1], -P[2]]), th + Math.PI, t);
-		else drawFlat(m, q.x, q.y, r);
+		else drawFlat(m, q.x, q.y, r, hl);
+
+		// Hovered: an outline (lit view) and its name below it
+		if (hl) {
+			const ow = HL.outlineWidth;
+			if (state.lighting) {
+				ctx.strokeStyle = labelColors.hover; ctx.lineWidth = ow;
+				ctx.beginPath(); ctx.arc(q.x, q.y, r + ow / 2, 0, TAU); ctx.stroke();
+			}
+			label(m.label || m.name, q.x, q.y + r + LABEL.gap, labelColors.hover, true);
+		}
 	}
 
 	// Shading off: a flat disc filled with a darker shade of the body's color (b.flatFill), outlined in the color itself (b.flat).
@@ -1940,9 +1951,16 @@
 		return pos;
 	}
 	const EARTH = PLANETS.find(p => p.name === 'Earth');
+	// A moon's real position: its planet's, plus its real distance (orbit.a) in the direction it really is (moonAt)
+	function moonRealPos(m) {
+		const P = moonAt(m).P, p = m.parent, dx = P[0] - p.x, dy = P[1] - p.y, dz = P[2] - p.z, len = Math.hypot(dx, dy, dz) || 1;
+		const base = realPos(p, state.days), s = m.orbit.a / AU_KM / len;
+		return [base[0] + dx * s, base[1] + dy * s, base[2] + dz * s];
+	}
 	function distanceFromEarth(b) {
-		const a = realPos(b, state.days), e = realPos(EARTH, state.days);
+		const a = b.parent ? moonRealPos(b) : realPos(b, state.days), e = realPos(EARTH, state.days);
 		const au = Math.hypot(a[0] - e[0], a[1] - e[1], a[2] - e[2]);
+		if (au < 0.01) return `${fmt(Math.round(au * AU_KM / 100) * 100)} km`;    // the Moon: in km
 		return `${sig3(au)} AU (${sig3(au * AU_KM / 1e6)} million km)`;
 	}
 
@@ -1953,12 +1971,20 @@
 		document.getElementById('infoName').style.color = b.glow || '';
 		document.getElementById('infoType').textContent = i.type || '';
 		document.getElementById('infoAbout').textContent = i.about || '';
-		const rows = [];
+		const rows = [], moon = !!b.parent, planetName = moon ? (b.parent.label || b.parent.name) : '';
 		if (b.km) rows.push(['Diameter', `${fmt(2 * b.km)} km`]);
-		if (b.a) rows.push(['From the Sun', `${sig3(b.a)} AU (${sig3(b.a * AU_KM / 1e6)} million km)`]);
-		if (b !== EARTH) rows.push(['From Earth now', '']);
-		if (b.P) rows.push(['Year', b.P < 1000 ? `${fmt(b.P)} days` : `${fmt(b.P / 365.25, 1)} years`]);
-		if (i.day) rows.push(['Day', i.day]);
+		if (moon) {
+			const P = b.orbit.P;
+			rows.push([`From ${planetName}`, `${fmt(Math.round(b.orbit.a / 100) * 100)} km`]);
+			rows.push(['Orbit', P < 2 ? `${fmt(P * 24, 1)} hours` : `${fmt(P, P < 10 ? 2 : 1)} days${b.orbit.i > 90 ? ', backwards' : ''}`]);
+			if (b.parent !== EARTH) rows.push(['From Earth now', '']);    // (the Moon's is the row above)
+			rows.push(['Day', `Same as its orbit: it always shows ${planetName} the same face`]);
+		} else {
+			if (b.a) rows.push(['From the Sun', `${sig3(b.a)} AU (${sig3(b.a * AU_KM / 1e6)} million km)`]);
+			if (b !== EARTH) rows.push(['From Earth now', '']);
+			if (b.P) rows.push(['Year', b.P < 1000 ? `${fmt(b.P)} days` : `${fmt(b.P / 365.25, 1)} years`]);
+		}
+		if (!moon && i.day) rows.push(['Day', i.day]);
 		if (i.temperature) rows.push(['Temperature', i.temperature]);
 		if (i.moons != null) rows.push(['Moons', fmt(i.moons)]);
 		infoFacts.replaceChildren(...rows.flatMap(([k, v]) => {
@@ -1966,7 +1992,8 @@
 			dt.textContent = k; dd.textContent = v;
 			return [dt, dd];
 		}));
-		infoDistEl = b !== EARTH ? [...infoFacts.querySelectorAll('dt')].find(dt => dt.textContent === 'From Earth now').nextElementSibling : null;
+		const distRow = [...infoFacts.querySelectorAll('dt')].find(dt => dt.textContent === 'From Earth now');
+		infoDistEl = distRow ? distRow.nextElementSibling : null;
 		updateInfo();
 		infoEl.classList.remove('closing'); clearTimeout(infoCloseTimer);    // reopened while closing: stay open
 		infoEl.hidden = false;    // showing it starts its opening animation (styles.css)
@@ -1990,15 +2017,16 @@
 	}
 	document.getElementById('infoClose').addEventListener('click', hideInfo);
 
-	// Hit-test: the body whose label is under the pointer, else the nearest planet or Sun within its radius + controls.hitMargin px, or null
-	// Labels are drawn on top, so a pointer over a label picks that label's body first.
+	// Hit-test: the body whose label is under the pointer, else the nearest planet, moon (when shown) or Sun within its radius +
+	// controls.hitMargin px, or null. Labels are drawn on top, so a pointer over a label picks that label's body first.
 	function pick(x, y) {
 		for (const p of [...PLANETS, SUN]) {
 			const b = p.lb;
 			if (b && x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1) return p;
 		}
 		let best = null, bd = Infinity;
-		for (const p of [...PLANETS, SUN]) {
+		for (const p of [...PLANETS, SUN, ...(state.moons ? MOONS : [])]) {
+			if (p.sx == null) continue;
 			const d = Math.hypot(x - p.sx, y - p.sy);
 			if (d < p.sr + CTRL.hitMargin && d < bd) { bd = d; best = p; }
 		}
