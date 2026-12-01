@@ -41,23 +41,54 @@
 	const { stars: STAR, moons: MOON_CFG, orbits: ORB, highlight: HL, lighting: LIGHT, earth: EARTH_FX, surfaces: SURF,
 		ringLighting: RING_LIGHT, render: RENDER, controls: CTRL } = SOLAR_DATA;
 
+	// Each planet's semi-major axis (AU) at J2000, from its orbital elements (data.js)
+	PLANETS.forEach(p => { p.a = p.elements[0]; });
+
 	// Scene units per AU when orbits are to scale: the anchor planet's orbit (trueOrbits.anchor) stays the same size on screen
 	const TRUE_ORBITS = SOLAR_DATA.trueOrbits;
 	const PLUTO = PLANETS[PLANETS.length - 1];
 	const ANCHOR = PLANETS.find(p => p.name === TRUE_ORBITS.anchor) || PLUTO, AU_TRUE = ORBIT_R[ANCHOR.name] / ANCHOR.a;
 
-	// Give each planet its stylized orbit radius and cache the sines/cosines of its orbit tilt (only Pluto's is non-zero)
+	// Give each planet its stylized orbit size
 	PLANETS.forEach(p => {
 		p.r0 = p.r;    // r0 = stylized radius (r changes with the To scale options)
-		// Rs = stylized orbit radius, Rt = true one (linear in AU, Pluto's orbit unchanged); R blends between them (see setOrbitMix)
+		// Rs = stylized semi-major axis, Rt = true one (linear in AU); R blends between them (see applyScale)
 		p.Rs = p.R = ORBIT_R[p.name]; p.Rt = p.a * AU_TRUE;
-		p.ci = Math.cos(p.inc || 0); p.si = Math.sin(p.inc || 0); p.cn = Math.cos(p.node || 0); p.sn = Math.sin(p.node || 0);
 	});
 
-	// Position on a circular orbit at angle th (radians), tilted by inclination `inc` about the ascending node `node`. Returns [x, y, z].
-	function orbitPos(p, th) {
-		const u = th - (p.node || 0), x = p.R * Math.cos(u), y = p.R * Math.sin(u) * p.ci;
-		return [x * p.cn - y * p.sn, x * p.sn + y * p.cn, p.R * Math.sin(u) * p.si];
+	// ----- Elliptical orbits (Kepler) -----
+	// Each planet's orbital elements for a date (days since J2000): the J2000 values plus their rates per century (data.js).
+	// Sets p.el = { e, M (mean anomaly), rotation from the orbit's own plane into the scene's ecliptic frame, a (AU) }.
+	function orbitElements(p, days) {
+		const T = days / 36525, E0 = p.elements, R = p.rates;
+		const at = i => E0[i] + R[i] * T;
+		const a = at(0), e = at(1), I = at(2) * DEG, L = at(3) * DEG, peri = at(4) * DEG, node = at(5) * DEG;
+		const w = peri - node;    // argument of perihelion
+		const cO = Math.cos(node), sO = Math.sin(node), cw = Math.cos(w), sw = Math.sin(w), cI = Math.cos(I), sI = Math.sin(I);
+		let M = (L - peri) % TAU;
+		if (M > Math.PI) M -= TAU; else if (M < -Math.PI) M += TAU;
+		p.el = { a, e, M, b: Math.sqrt(1 - e * e),
+			m: [cO * cw - sO * sw * cI, -cO * sw - sO * cw * cI, sO * cw + cO * sw * cI, -sO * sw + cO * cw * cI, sw * sI, cw * sI] };
+		return p.el;
+	}
+
+	// Kepler's equation M = E - e sin E, solved for the eccentric anomaly E (Newton's method)
+	function eccentricAnomaly(M, e) {
+		let E = M + e * Math.sin(M);
+		for (let i = 0; i < 20; i++) {
+			const dE = (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+			E -= dE;
+			if (Math.abs(dE) < 1e-10) break;
+		}
+		return E;
+	}
+
+	// Position on the planet's ellipse (p.el) at eccentric anomaly E, with the Sun at a focus: [x, y, z] in scene units,
+	// scaled so the semi-major axis is size (the stylized or true orbit size; the shape and tilt are always the real ones).
+	function orbitPos(p, E, size = p.R) {
+		const el = p.el, m = el.m;
+		const xp = size * (Math.cos(E) - el.e), yp = size * el.b * Math.sin(E);
+		return [m[0] * xp + m[1] * yp, m[2] * xp + m[3] * yp, m[4] * xp + m[5] * yp];
 	}
 
 	// Asteroid belt particles
@@ -645,8 +676,8 @@
 		return { x: cx + x1 * k, y: cy - up * k, k, depth };
 	}
 
-	// Orbital angle at a given time: starting angle plus a steady rate of one orbit per period (circular orbits)
-	const angleAt = (p, days) => (p.L0 + 360 * days / p.P) * DEG;
+	// Where a planet is on its orbit at a date: its eccentric anomaly (also sets p.el for that date)
+	const anomalyAt = (p, days) => eccentricAnomaly(orbitElements(p, days).M, p.el.e);
 
 	// ----- Drawing -----
 	// Sky projection for a direction v (stars are infinitely far away): only the camera's rotation matters, with a fixed
@@ -719,18 +750,18 @@
 		const sel = state.hover === p;
 		ctx.beginPath();
 		for (let i = 0; i <= ORB.segments; i++) {
-			const th = i / ORB.segments * TAU, q = proj(...orbitPos(p, th));
+			const E = i / ORB.segments * TAU, q = proj(...orbitPos(p, E));
 			i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y);
 		}
 		ctx.strokeStyle = sel ? hexA(p.glow, ORB.hoverOpacity) : orbitColor;
 		ctx.lineWidth = sel ? ORB.hoverWidth : ORB.width;
 		ctx.stroke();
 
-		// Glowing trail behind the planet
-		const th0 = p.theta, span = ORB.trailLength * DEG, N = ORB.trailSegments;
-		let prev = proj(...orbitPos(p, th0 - span));
+		// Glowing trail behind the planet (ORB.trailLength degrees of its orbit, measured in eccentric anomaly)
+		const E0 = p.E, span = ORB.trailLength * DEG, N = ORB.trailSegments;
+		let prev = proj(...orbitPos(p, E0 - span));
 		for (let i = 1; i <= N; i++) {
-			const th = th0 - span + span * i / N, q = proj(...orbitPos(p, th));
+			const E = E0 - span + span * i / N, q = proj(...orbitPos(p, E));
 			ctx.strokeStyle = hexA(p.glow, ORB.trailOpacity * (i / N) ** 2);
 			ctx.lineWidth = 1 + ORB.trailWidth * (i / N) * Math.min(ORB.trailMaxScale, scale);
 			ctx.beginPath(); ctx.moveTo(prev.x, prev.y); ctx.lineTo(q.x, q.y); ctx.stroke();
@@ -1365,8 +1396,8 @@
 		if (state.stars) drawStars(t);
 
 		for (const p of PLANETS) {
-			p.theta = angleAt(p, state.days);
-			[p.x, p.y, p.z] = orbitPos(p, p.theta);
+			p.E = anomalyAt(p, state.days);
+			[p.x, p.y, p.z] = orbitPos(p, p.E);
 		}
 		updateCenter(t);
 		for (const p of PLANETS) p.q = proj(p.x, p.y, p.z);
@@ -1741,11 +1772,13 @@
 	const fmt = (n, digits = 0) => n.toLocaleString('en-US', { maximumFractionDigits: digits, minimumFractionDigits: digits });
 	const sig3 = n => { const d = Math.max(0, 2 - Math.floor(Math.log10(Math.abs(n)))); return fmt(n, Math.min(d, 2)); };
 
-	// Where a body really is (AU, circular orbits, like the planets' motion): the Sun at the center, planets at their true distance
+	// Where a body really is (AU, heliocentric, on its elliptical orbit): the Sun at the center, planets at their true distance.
+	// (Uses a copy of the planet's elements, so the drawing's p.el is left alone.)
 	function realPos(b, days) {
 		if (b === SUN) return [0, 0, 0];
-		const th = angleAt(b, days), u = th - (b.node || 0), x = b.a * Math.cos(u), y = b.a * Math.sin(u) * b.ci;
-		return [x * b.cn - y * b.sn, x * b.sn + y * b.cn, b.a * Math.sin(u) * b.si];
+		const saved = b.el, E = anomalyAt(b, days), pos = orbitPos(b, E, b.el.a);
+		b.el = saved;
+		return pos;
 	}
 	const EARTH = PLANETS.find(p => p.name === 'Earth');
 	function distanceFromEarth(b) {
