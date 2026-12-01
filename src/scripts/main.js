@@ -41,9 +41,10 @@
 	const { stars: STAR, moons: MOON_CFG, orbits: ORB, highlight: HL, lighting: LIGHT, earth: EARTH_FX, surfaces: SURF,
 		ringLighting: RING_LIGHT, render: RENDER, controls: CTRL } = SOLAR_DATA;
 
-	// Scene units per AU when orbits are to scale: Pluto's orbit stays the same size, so the camera's fit doesn't change
-	const PLUTO = PLANETS[PLANETS.length - 1], AU_TRUE = ORBIT_R[PLUTO.name] / PLUTO.a;
+	// Scene units per AU when orbits are to scale: the anchor planet's orbit (trueOrbits.anchor) stays the same size on screen
 	const TRUE_ORBITS = SOLAR_DATA.trueOrbits;
+	const PLUTO = PLANETS[PLANETS.length - 1];
+	const ANCHOR = PLANETS.find(p => p.name === TRUE_ORBITS.anchor) || PLUTO, AU_TRUE = ORBIT_R[ANCHOR.name] / ANCHOR.a;
 
 	// Give each planet its stylized orbit radius and cache the sines/cosines of its orbit tilt (only Pluto's is non-zero)
 	PLANETS.forEach(p => {
@@ -523,8 +524,9 @@
 	const DEFAULT_VIEW = { az: VIEW.azimuth * DEG, el: VIEW.tilt * DEG, zoom: VIEW.zoom };
 
 	// Zoom limits (multipliers on the fit-to-screen scale) and tilt limits for dragging
-	// The maximum blends up to trueOrbits.maxZoom with true distances, where the inner planets are crowded close to the Sun
-	const ZOOM_MIN = VIEW.minZoom;
+	// Zoom limits blend toward trueOrbits.minZoom / maxZoom with true distances: zooming out further fits the outer planets'
+	// far orbits, zooming in further reaches the inner planets
+	const zoomMin = () => lerp(VIEW.minZoom, TRUE_ORBITS.minZoom, orbitMix);
 	const zoomMax = () => lerp(VIEW.maxZoom, TRUE_ORBITS.maxZoom, orbitMix);
 	const TILT_MIN = VIEW.minTilt * DEG, TILT_MAX = VIEW.maxTilt * DEG;
 
@@ -573,7 +575,10 @@
 	let headerH = 0;
 
 	// Camera distance from the Sun in scene units. Larger = weaker perspective.
-	const D = VIEW.distance;
+	// With true distances the outer orbits reach much farther out (Pluto ~3x), so the camera backs off by as much, keeping the
+	// far orbits in front of it and undistorted; the scale near the center stays the same (see applyScale)
+	const D_FAR = VIEW.distance * Math.max(1, PLUTO.Rt / PLUTO.Rs);
+	let D = VIEW.distance;
 
 	// Match the canvas's backing store to its displayed size so drawing stays sharp on high-DPI screens
 	function resize() {
@@ -595,7 +600,7 @@
 	function camera() {
 		ca = Math.cos(state.az); sa = Math.sin(state.az); ce = Math.cos(state.el); se = Math.sin(state.el);
 		RW = [ca, -sa, 0]; UW = [sa * se, ca * se, ce]; TW = [-sa * ce, -ca * ce, se];
-		const extent = PLANETS[PLANETS.length - 1].R + VIEW.fitPadding;
+		const extent = PLUTO.Rs + VIEW.fitPadding;    // the stylized system's size, so the orbit layout doesn't change the zoom
 		const reserve = Math.min(VIEW.barReserve, H * VIEW.barReserveFraction);    // room kept free for the control bar; less on short screens (phones held sideways)
 		const fit = Math.min(W / (2 * extent + VIEW.fitMarginX), (H - reserve) / (2 * extent * Math.abs(Math.sin(DEFAULT_VIEW.el)) + VIEW.fitMarginY));
 		scale = Math.max(VIEW.minScale, fit) * state.zoom;
@@ -735,6 +740,7 @@
 	// dozens of times smaller, and a straight blend would leave them big until the very end, then collapse)
 	function applyScale() {
 		sizeF = lerp(1, TRUE_ORBITS.sizeFactor, orbitMix);
+		D = lerp(VIEW.distance, D_FAR, orbitMix);
 		SUN.r = SUN.r0 * sizeF;
 		const f = SUN.r / SUN.km * state.exaggeration;
 		const size = (stylized, km) => sizeMix <= 0 ? stylized : sizeMix >= 1 ? km * f : Math.exp(lerp(Math.log(stylized), Math.log(km * f), sizeMix));
@@ -760,7 +766,7 @@
 		orbitMix = linMix * linMix * (3 - 2 * linMix);
 		if (comet && comet.pass) comet.pass.track = null;    // its cached track was worked out for the old distances
 		applyScale();
-		if (!state.trueOrbits) state.zoom = Math.min(state.zoom, zoomMax());
+		if (!state.trueOrbits) state.zoom = clamp(state.zoom, zoomMin(), zoomMax());
 	}
 
 	// Corona streamers (SOLAR_DATA.sun.streamers): rays pointing out from the Sun in 3D, so they turn with the view like the planets.
@@ -1745,7 +1751,7 @@
 		if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
 		if (pinch0 && pointers.size === 2) {
 			const [a, b] = [...pointers.values()];
-			state.zoom = clamp(pinch0.zoom * Math.hypot(a.x - b.x, a.y - b.y) / pinch0.d, ZOOM_MIN, zoomMax());
+			state.zoom = clamp(pinch0.zoom * Math.hypot(a.x - b.x, a.y - b.y) / pinch0.d, zoomMin(), zoomMax());
 			return;
 		}
 		if (drag) {
@@ -1781,7 +1787,7 @@
 	canvas.addEventListener('wheel', e => {
 		e.preventDefault();
 		if (drag && drag.moved) return;
-		state.zoom = clamp(state.zoom * Math.exp(-e.deltaY * CTRL.wheelZoom), ZOOM_MIN, zoomMax());
+		state.zoom = clamp(state.zoom * Math.exp(-e.deltaY * CTRL.wheelZoom), zoomMin(), zoomMax());
 	}, { passive: false });
 
 	// Controls panel: starts collapsed, with just the Controls button showing. It slides up when the Controls button is clicked

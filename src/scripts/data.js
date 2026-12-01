@@ -200,11 +200,12 @@ const SOLAR_DATA = (() => {
 		scale: { minExaggeration: 1, maxExaggeration: 20, minPixels: 1.5, glide: 1.2 },
 
 		// Orbits to scale option (Controls panel): planets, the asteroid belt and the comet sit at their true relative distances
-		// (linear in AU, with Pluto's orbit kept at its usual size so the whole system still fits the screen).
+		// (linear in AU). anchor = the planet whose orbit keeps its usual size on screen; the planets beyond it move out past
+		// the edges of the view (zoom out to see them), and the camera backs off to match so the far orbits stay undistorted.
 		// sizeFactor = how much the Sun, the planets and the moons' distances from their planets shrink in this mode, so the Sun
-		// fits inside Mercury's orbit (true spacing puts Mercury only ~6 scene units out); maxZoom = zoom limit in this mode
-		// (higher than view.maxZoom, to reach the crowded inner planets); glide = seconds to ease between the two layouts.
-		trueOrbits: { sizeFactor: 0.1, maxZoom: 80, glide: 1.2 },
+		// fits inside Mercury's orbit; minZoom / maxZoom = zoom limits in this mode (lower than view.minZoom, to fit the outer
+		// planets' orbits; higher than view.maxZoom, to reach the crowded inner planets); glide = seconds to ease between layouts.
+		trueOrbits: { anchor: 'Jupiter', sizeFactor: 0.28, minZoom: 0.15, maxZoom: 80, glide: 1.2 },
 
 		// Information card, shown when a body with no url is clicked. type = kind of body; day = how long one turn on its axis
 		// takes; temperature = typical surface (or cloud-top) temperature; moons = number of known moons (discoveries add more
