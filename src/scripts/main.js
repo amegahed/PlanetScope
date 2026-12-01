@@ -1576,10 +1576,10 @@
 	// Play / Pause button
 	const playBtn = document.getElementById('play');
 	// The button shows what a click will do: Pause (with the pause icon) while playing, Play while paused
-	const playLabel = playBtn.querySelector('.btn-label'), playIcon = playBtn.querySelector('use');
+	const playLabel = playBtn.querySelector('.btn-label'), playIcon = playBtn.querySelector('.btn-icon');
 	const syncPlay = () => {
 		playLabel.textContent = state.playing ? 'Pause' : 'Play';
-		playIcon.setAttribute('href', state.playing ? '#fa-pause' : '#fa-play');
+		playIcon.classList.toggle('fa-pause', state.playing); playIcon.classList.toggle('fa-play', !state.playing);
 		playBtn.setAttribute('aria-pressed', state.playing);
 	};
 	syncPlay();
@@ -1776,9 +1776,21 @@
 		}));
 		infoDistEl = b !== EARTH ? [...infoFacts.querySelectorAll('dt')].find(dt => dt.textContent === 'From Earth now').nextElementSibling : null;
 		updateInfo();
-		infoEl.hidden = false;
+		infoEl.classList.remove('closing'); clearTimeout(infoCloseTimer);    // reopened while closing: stay open
+		infoEl.hidden = false;    // showing it starts its opening animation (styles.css)
 	}
-	function hideInfo() { infoBody = null; infoDistEl = null; infoEl.hidden = true; }
+	// Closing plays the same fade-and-shrink as the About dialog, then hides the card (at once with reduced motion; a timer
+	// makes sure it hides even if the animation's end never arrives)
+	let infoCloseTimer = 0;
+	function hideInfo() {
+		infoBody = null; infoDistEl = null;
+		if (infoEl.hidden || infoEl.classList.contains('closing')) return;
+		if (reduced) { infoEl.hidden = true; return; }
+		const finish = () => { clearTimeout(infoCloseTimer); if (!infoEl.classList.contains('closing')) return; infoEl.classList.remove('closing'); infoEl.hidden = true; };
+		infoEl.classList.add('closing');
+		infoEl.addEventListener('animationend', e => { if (e.target === infoEl) finish(); }, { once: true });
+		infoCloseTimer = setTimeout(finish, 400);
+	}
 	function updateInfo() {
 		if (!infoDistEl) return;
 		const text = distanceFromEarth(infoBody);

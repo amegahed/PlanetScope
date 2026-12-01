@@ -176,6 +176,22 @@ a.icon-button {
 }
 
 /* Show the moon in light mode (switch to dark) and the sun in dark mode (switch to light) */
+/* Font Awesome icons (fonts/fontawesome) in the header buttons, the close buttons and the Controls button */
+.icon-button > i {
+	font-size: 18px;
+	line-height: 1;
+}
+
+.info-close > i,
+.about-close > i {
+	font-size: 16px;
+	line-height: 1;
+}
+
+.orrery .show-hud > i {
+	font-size: 15px;
+}
+
 .theme-toggle .icon-moon {
 	display: none;
 }
@@ -208,6 +224,59 @@ a.icon-button {
 	background: transparent;
 	backdrop-filter: blur(3px);
 	-webkit-backdrop-filter: blur(3px);
+}
+
+/* Opening and closing animation: fades and grows in, fades and shrinks a little out (scripts/about.js adds .closing and
+   closes the dialog when it ends). The backdrop's blur fades with it. */
+.about-dialog[open] {
+	animation: about-in 0.22s ease-out;
+}
+
+.about-dialog[open]::backdrop {
+	animation: about-backdrop-in 0.22s ease-out;
+}
+
+.about-dialog.closing {
+	animation: about-out 0.16s ease-in forwards;
+}
+
+.about-dialog.closing::backdrop {
+	animation: about-backdrop-out 0.16s ease-in forwards;
+}
+
+@keyframes about-in {
+	from {
+		opacity: 0;
+		transform: translateY(10px) scale(0.96);
+	}
+}
+
+@keyframes about-out {
+	to {
+		opacity: 0;
+		transform: translateY(6px) scale(0.97);
+	}
+}
+
+@keyframes about-backdrop-in {
+	from {
+		opacity: 0;
+	}
+}
+
+@keyframes about-backdrop-out {
+	to {
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.about-dialog[open],
+	.about-dialog[open]::backdrop,
+	.about-dialog.closing,
+	.about-dialog.closing::backdrop {
+		animation: none;
+	}
 }
 
 .about-head {
@@ -321,14 +390,6 @@ a.icon-button {
 .about-dialog a:focus-visible {
 	outline: 2px solid var(--primary);
 	outline-offset: 2px;
-}
-
-/* Hidden sprite of button icons (index.html); each button shows one with <svg><use href="#fa-..."> */
-.icon-sprite {
-	position: absolute;
-	width: 0;
-	height: 0;
-	overflow: hidden;
 }
 
 /* Solar system (orrery) filling the home page's main area, between the header and footer. */
@@ -525,11 +586,10 @@ a.icon-button {
 	gap: 8px;
 }
 
-/* Font Awesome icon before each card title (inline SVG in index.html), in the primary color */
+/* Font Awesome icon before each card title, in the primary color */
 .orrery .card-icon {
-	width: 14px;
-	height: 14px;
 	flex: none;
+	font-size: 13px;
 	color: var(--primary);
 }
 
@@ -569,10 +629,14 @@ a.icon-button {
 	gap: 7px;
 }
 
+/* Button icons: Font Awesome Free (fonts/fontawesome), before the label in the button's color, so they follow the theme
+   and the hover / pressed colors. fa-fw-style fixed width keeps labels lined up. */
 .orrery .btn-icon {
-	width: 14px;
-	height: 14px;
 	flex: none;
+	width: 1.15em;
+	font-size: 0.9em;
+	line-height: 1;
+	text-align: center;
 }
 
 .orrery .panel .row>button {
@@ -709,6 +773,19 @@ a.icon-button {
 	max-height: calc(100% - 24px);
 	overflow-y: auto;
 	gap: 10px;
+	animation: about-in 0.22s ease-out;    /* the About dialog's animation: plays each time the card is shown */
+	transform-origin: top right;
+}
+
+.orrery .info-card.closing {
+	animation: about-out 0.16s ease-in forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.orrery .info-card,
+	.orrery .info-card.closing {
+		animation: none;
+	}
 }
 
 .orrery .info-card .card-head {
