@@ -41,9 +41,15 @@
 	const { stars: STAR, moons: MOON_CFG, orbits: ORB, highlight: HL, lighting: LIGHT, earth: EARTH_FX, surfaces: SURF,
 		ringLighting: RING_LIGHT, render: RENDER, controls: CTRL } = SOLAR_DATA;
 
+	// Scene units per AU when orbits are to scale: Pluto's orbit stays the same size, so the camera's fit doesn't change
+	const PLUTO = PLANETS[PLANETS.length - 1], AU_TRUE = ORBIT_R[PLUTO.name] / PLUTO.a;
+	const TRUE_ORBITS = SOLAR_DATA.trueOrbits;
+
 	// Give each planet its stylized orbit radius and cache the sines/cosines of its orbit tilt (only Pluto's is non-zero)
 	PLANETS.forEach(p => {
-		p.R = ORBIT_R[p.name];
+		p.r0 = p.r;    // r0 = stylized radius (r changes with the To scale options)
+		// Rs = stylized orbit radius, Rt = true one (linear in AU, Pluto's orbit unchanged); R blends between them (see setOrbitMix)
+		p.Rs = p.R = ORBIT_R[p.name]; p.Rt = p.a * AU_TRUE;
 		p.ci = Math.cos(p.inc || 0); p.si = Math.sin(p.inc || 0); p.cn = Math.cos(p.node || 0); p.sn = Math.sin(p.node || 0);
 	});
 
@@ -100,7 +106,7 @@
 	})();
 	const BELT = Array.from({ length: BELT_CFG.count }, () => {
 		const c = BELT_CFG, a = c.minAU + rand() * (c.maxAU - c.minAU);
-		return { R: auToScene(a), L0: rand() * 360, P: 365.256 * Math.pow(a, 1.5), z: (rand() - 0.5) * c.thickness,
+		return { Rs: auToScene(a), Rt: a * AU_TRUE, R: auToScene(a), L0: rand() * 360, P: 365.256 * Math.pow(a, 1.5), z: (rand() - 0.5) * c.thickness,
 			s: c.minSize + rand() * (c.maxSize - c.minSize), o: c.minOpacity + rand() * (c.maxOpacity - c.minOpacity) };
 	});
 
@@ -412,7 +418,7 @@
 	const MOONS = MOON_CFG.map(m => {
 		const parent = PLANETS.find(p => p.name === m.parent);
 		const sh = m.equatorial ? { ...m.shading, tilt: parent.sh.tilt } : m.shading;
-		return { ...m, parent, sh, ...buildMap(SURFACE[m.name]) };
+		return { ...m, parent, sh, r0: m.r, d0: m.distance, ...buildMap(SURFACE[m.name]) };
 	});
 
 	// ----- State -----
@@ -427,7 +433,9 @@
 	const DEFAULT_VIEW = { az: VIEW.azimuth * DEG, el: VIEW.tilt * DEG, zoom: VIEW.zoom };
 
 	// Zoom limits (multipliers on the fit-to-screen scale) and tilt limits for dragging
-	const ZOOM_MIN = VIEW.minZoom, ZOOM_MAX = VIEW.maxZoom;
+	// The maximum blends up to trueOrbits.maxZoom with true distances, where the inner planets are crowded close to the Sun
+	const ZOOM_MIN = VIEW.minZoom;
+	const zoomMax = () => lerp(VIEW.maxZoom, TRUE_ORBITS.maxZoom, orbitMix);
 	const TILT_MIN = VIEW.minTilt * DEG, TILT_MAX = VIEW.maxTilt * DEG;
 
 	// Everything that changes while the page runs. days = simulation time (days since J2000), speed = days per real second,
@@ -438,12 +446,28 @@
 		try { v = localStorage.getItem(key); } catch (err) { /* storage unavailable */ }
 		return v === '1' ? true : v === '0' ? false : fallback;
 	}
+	function loadNumber(key, fallback) {
+		let v = NaN;
+		try { v = parseFloat(localStorage.getItem(key)); } catch (err) { /* storage unavailable */ }
+		return Number.isFinite(v) ? v : fallback;
+	}
 	function saveFlag(key, on) {
 		try { localStorage.setItem(key, on ? '1' : '0'); } catch (err) { /* storage unavailable */ }
 	}
 
-	const state = { days: nowDays(), spinDays: 0, moonDays: nowDays(), coronaDays: 0, playing: loadFlag('orrery.playing', !reduced), speed: 7, labels: loadFlag('orrery.labels', true),
+	// Starting values come from SOLAR_DATA.initial (data.js), unless this browser saved a different choice
+	const INITIAL = SOLAR_DATA.initial;
+	const state = { days: nowDays(), spinDays: 0, moonDays: nowDays(), coronaDays: 0,
+		playing: loadFlag('orrery.playing', INITIAL.playing && !reduced), speed: INITIAL.speed,
+		labels: loadFlag('orrery.labels', INITIAL.labels), stars: loadFlag('orrery.stars', INITIAL.stars),
+		toScale: loadFlag('orrery.toScale', INITIAL.planetsToScale), trueOrbits: loadFlag('orrery.trueOrbits', INITIAL.trueOrbits),
+		exaggeration: loadNumber('orrery.exaggeration', INITIAL.exaggeration),
 		az: DEFAULT_VIEW.az, el: DEFAULT_VIEW.el, zoom: DEFAULT_VIEW.zoom, hover: null, center: null };
+
+	// Orbit layout and body size blends (see applyScale): start at the saved settings without gliding.
+	// linMix / linSize run linearly from 0 to 1; orbitMix / sizeMix are the eased values used for drawing.
+	let linMix = state.trueOrbits ? 1 : 0, orbitMix = linMix, sizeF = 1;
+	let linSize = state.toScale ? 1 : 0, sizeMix = linSize;
 
 	// ----- Camera and projection -----
 	// W/H = canvas size in CSS pixels, dpr = device pixel ratio (capped at render.maxPixelRatio for speed),
@@ -541,19 +565,57 @@
 	// render() interleaves them with the Sun and planets by depth, so rocks in front of a planet are drawn over it.
 	function beltRocks() {
 		const rocks = BELT.map(b => {
-			const th = (b.L0 + 360 * state.days / b.P) * DEG;
-			return { b, q: proj(b.R * Math.cos(th), b.R * Math.sin(th), b.z) };
+			const th = (b.L0 + 360 * state.days / b.P) * DEG, R = lerp(b.Rs, b.Rt, orbitMix);
+			return { b, q: proj(R * Math.cos(th), R * Math.sin(th), b.z) };
 		});
 		return rocks.sort((u, v) => v.q.depth - u.q.depth);
 	}
 	function drawRock({ b, q }) {
-		const d = b.s * Math.max(0.7, q.k);    // diameter in pixels
+		const d = b.s * Math.max(0.7, q.k * sizeF);    // diameter in pixels (shrinks with the bodies when orbits are to scale)
 		ctx.fillStyle = `rgba(${BELT_COLOR},${b.o})`;
 		ctx.beginPath(); ctx.arc(q.x, q.y, d / 2, 0, TAU); ctx.fill();
 	}
 
 	// The Sun's data plus its screen position/radius (sx, sy, sr), which drawSun fills in for hover/click hit-testing
 	const SUN = { ...SOLAR_DATA.sun, sx: -1e9, sy: -1e9, sr: 0 };
+	SUN.r0 = SUN.r;
+
+	// Body sizes: stylized, or (To scale) true size relative to the Sun times the exaggeration. Moons sit farther out
+	// when their planet is drawn bigger than usual, so they don't end up inside it.
+	const SCALE = SOLAR_DATA.scale;
+	// orbitMix = 0 for the stylized layout, 1 for true distances (eased in between); sizeF = matching size multiplier
+	// for the Sun, the planets and the moons' distances (1 stylized, trueOrbits.sizeFactor with true distances)
+	// sizeMix = 0 for stylized sizes, 1 for true sizes; in between, each radius eases on a log scale (true sizes can be
+	// dozens of times smaller, and a straight blend would leave them big until the very end, then collapse)
+	function applyScale() {
+		sizeF = lerp(1, TRUE_ORBITS.sizeFactor, orbitMix);
+		SUN.r = SUN.r0 * sizeF;
+		const f = SUN.r / SUN.km * state.exaggeration;
+		const size = (stylized, km) => sizeMix <= 0 ? stylized : sizeMix >= 1 ? km * f : Math.exp(lerp(Math.log(stylized), Math.log(km * f), sizeMix));
+		for (const p of PLANETS) { p.r = size(p.r0 * sizeF, p.km); p.R = lerp(p.Rs, p.Rt, orbitMix); }
+		for (const m of MOONS) {
+			m.r = size(m.r0 * sizeF, m.km);
+			m.distance = m.d0 * sizeF * Math.max(1, m.parent.r / (m.parent.r0 * sizeF));
+		}
+	}
+	// Ease sizeMix toward the Planets to scale setting (dt = real seconds since the last frame)
+	function stepSizeMix(dt) {
+		const target = state.toScale ? 1 : 0;
+		if (sizeMix === target) return;
+		linSize = reduced ? target : clamp(linSize + Math.sign(target - linSize) * dt / SCALE.glide, 0, 1);
+		sizeMix = linSize * linSize * (3 - 2 * linSize);
+		applyScale();
+	}
+	// Ease orbitMix toward the Orbits to scale setting (dt = real seconds since the last frame)
+	function stepOrbitMix(dt) {
+		const target = state.trueOrbits ? 1 : 0;
+		if (orbitMix === target) return;
+		linMix = reduced ? target : clamp(linMix + Math.sign(target - linMix) * dt / TRUE_ORBITS.glide, 0, 1);
+		orbitMix = linMix * linMix * (3 - 2 * linMix);
+		if (comet && comet.pass) comet.pass.track = null;    // its cached track was worked out for the old distances
+		applyScale();
+		if (!state.trueOrbits) state.zoom = Math.min(state.zoom, zoomMax());
+	}
 
 	// Corona streamers (SOLAR_DATA.sun.streamers): rays pointing out from the Sun in 3D, so they turn with the view like the planets.
 	// Each ray has a direction (a unit vector, spread evenly over the sphere), a length and a base width. Every frame its base
@@ -950,10 +1012,13 @@
 		return Math.atan2(by, L[0]) - sh.faceSunLon * DEG;
 	}
 
+	// A planet's radius on screen (pixels), at least scale.minPixels so tiny true-scale planets stay visible
+	const planetPx = p => Math.max(SCALE.minPixels, p.r * p.q.k);
+
 	// Draw order for one planet: rings behind, soft halo, the shaded sphere, hover outline, rings in front.
 	// Also records the planet's screen position/radius (sx, sy, sr) for hit-testing.
 	function drawPlanet(p, t) {
-		const q = p.q, r = p.r * q.k;
+		const q = p.q, r = planetPx(p);
 		p.sx = q.x; p.sy = q.y; p.sr = Math.max(r, HL.minHitRadius);
 		const L = norm3([-p.x, -p.y, -p.z]);
 		const rext = p.rings ? renderRings(p, r, L) : 0;
@@ -1056,7 +1121,7 @@
 			labelSize = parseFloat(bs.fontSize) || labelSize;
 			labelFamily = bs.fontFamily || labelFamily;
 		}
-		drawStars(t);
+		if (state.stars) drawStars(t);
 
 		for (const p of PLANETS) {
 			p.theta = angleAt(p, state.days);
@@ -1086,8 +1151,8 @@
 			for (const p of PLANETS) {
 				const hl = state.hover === p;
 				if (!state.labels && !hl) continue;
-				const extra = p.rings ? p.r * p.q.k * (RING_STYLES[p.rings].labelClearance || 0) : 0;
-				label(p.label || p.name, p.q.x, p.q.y + p.r * p.q.k + LABEL.gap + extra, hl ? labelColors.hover : labelColors.normal, hl, p);
+				const extra = p.rings ? planetPx(p) * (RING_STYLES[p.rings].labelClearance || 0) : 0;
+				label(p.label || p.name, p.q.x, p.q.y + planetPx(p) + LABEL.gap + extra, hl ? labelColors.hover : labelColors.normal, hl, p);
 			}
 		}
 	}
@@ -1147,7 +1212,7 @@
 	function cometAtNu(nu) {
 		const { e, a } = comet, ps = comet.pass;
 		const rAU = a * (1 - e * e) / (1 + e * Math.cos(nu));
-		const r = auToSceneSmooth(rAU);
+		const r = lerp(auToSceneSmooth(rAU), rAU * AU_TRUE, orbitMix);
 
 		// In its own orbital plane, then tilted by the inclination and turned by the node
 		const x = r * Math.cos(nu + ps.w), y0 = r * Math.sin(nu + ps.w);
@@ -1202,8 +1267,8 @@
 		const fade = clamp((COMET.visibleAU - rAU) / (COMET.visibleAU * COMET.fadeRange), 0, 1);
 		if (fade <= 0) return;
 		const away = [P[0] / r, P[1] / r, P[2] / r];
-		const L = Math.min(COMET.maxTail, COMET.tailScale / r);
-		const heat = clamp(L / COMET.maxTail, COMET.minHeat, 1);    // brighter close to the Sun
+		const L0 = Math.min(COMET.maxTail, COMET.tailScale / auToSceneSmooth(rAU)), L = L0 * sizeF;    // tail length as in the stylized layout, shrunk with the bodies
+		const heat = clamp(L0 / COMET.maxTail, COMET.minHeat, 1);    // brighter close to the Sun
 		const { coma, ionTail: ion, dustTail: dt } = COMET;
 
 		// Direction of travel (from a moment earlier), for the dust tail's backward bend
@@ -1224,7 +1289,7 @@
 			ctx.lineTo(qt.x - nx * w1, qt.y - ny * w1); ctx.lineTo(qh.x - nx * w0, qh.y - ny * w0);
 			ctx.closePath(); ctx.fill();
 		};
-		const k = Math.max(COMET.minScale, qh.k);
+		const k = Math.max(COMET.minScale, qh.k * sizeF);
 		tail(dust, L * dt.length, dt.width * k, dt.endWidth * k, dt.color.join(','), dt.opacity * heat * fade);
 		tail(away, L, ion.width * k, ion.endWidth * k, comet.color, ion.opacity * heat * fade);
 
@@ -1243,6 +1308,7 @@
 	// Advance simulation time by real elapsed time x speed (capped so a background tab doesn't jump far), then draw
 	function frame(now) {
 		const dt = Math.min(0.1, (now - last) / 1000); last = now;
+		stepOrbitMix(dt); stepSizeMix(dt);
 		if (state.playing) {
 			state.days += dt * state.speed;
 			updateComet(dt * state.speed);
@@ -1280,7 +1346,46 @@
 		shownDay = day;
 		const d = new Date(J2000 - DAY / 2 + day * DAY);
 		dateOut.textContent = `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+
 	}
+
+	// Click the date to edit it: it turns into a date field showing the simulated date. Enter or leaving the field (blur)
+	// jumps the simulation to midnight UTC at the start of the chosen day, if it was changed, and turns it back into the
+	// display; Escape cancels. It doesn't jump on every change: while a year is being typed the field reports years like 2, 20, 202.
+	const dateForm = document.getElementById('goDate'), dateIn = document.getElementById('dateIn');
+	const pad = (n, w) => String(n).padStart(w, '0');
+	function isoDate(d) {
+		const y = d.getUTCFullYear();
+		if (y < 1 || y > 9999) return '';    // outside what the date field can show
+		return `${pad(y, 4)}-${pad(d.getUTCMonth() + 1, 2)}-${pad(d.getUTCDate(), 2)}`;
+	}
+	let editing = false, startValue = '';
+	function editDate() {
+		editing = true;
+		dateIn.value = startValue = isoDate(new Date(J2000 - DAY / 2 + Math.floor(state.days + 0.5) * DAY));
+		dateOut.hidden = true; dateIn.hidden = false;
+		dateIn.focus();
+	}
+	// Leave edit mode; apply = jump to the entered date (when it's a valid, changed date)
+	function endEdit(apply) {
+		if (!editing) return;
+		editing = false;
+		const m = /^(\d{4,})-(\d{2})-(\d{2})$/.exec(dateIn.value);
+		if (apply && m && dateIn.value !== startValue) {
+			const t = new Date(0);
+			t.setUTCFullYear(+m[1], +m[2] - 1, +m[3]);    // setUTCFullYear, unlike Date.UTC, keeps years 0-99 as written
+			t.setUTCHours(0, 0, 0, 0);
+			state.days = state.moonDays = (t.getTime() - J2000) / DAY;
+		}
+		const hadFocus = document.activeElement === dateIn;
+		dateIn.hidden = true; dateOut.hidden = false;
+		if (hadFocus) dateOut.focus({ preventScroll: true });
+		shownDay = null; syncDate();
+	}
+	dateOut.addEventListener('click', editDate);
+	dateForm.addEventListener('submit', e => { e.preventDefault(); endEdit(true); });
+	dateIn.addEventListener('blur', () => endEdit(true));
+	dateIn.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); endEdit(false); } });
 
 	// Speed slider and its readout
 	const speedIn = document.getElementById('speed'), speedOut = document.getElementById('speedOut');
@@ -1300,19 +1405,56 @@
 		state.speed = Math.pow(10, lo + speedIn.value / 100 * (hi - lo));
 		speedOut.textContent = fmtSpeed(state.speed);
 	}
+	{
+		const lo = Math.log10(CTRL.minSpeed), hi = Math.log10(CTRL.maxSpeed);
+		speedIn.value = clamp((Math.log10(INITIAL.speed) - lo) / (hi - lo), 0, 1) * 100;    // slider position for initial.speed
+	}
 	speedIn.addEventListener('input', syncSpeed); syncSpeed();
 
 	// Labels toggle, Today (jump back to the current date) and Reset view
 	const labelsBtn = document.getElementById('labels');
 	labelsBtn.setAttribute('aria-pressed', state.labels);
 	labelsBtn.addEventListener('click', () => { state.labels = !state.labels; saveFlag('orrery.labels', state.labels); labelsBtn.setAttribute('aria-pressed', state.labels); });
+	// To scale toggle and its exaggeration slider (log scale from scale.minExaggeration to maxExaggeration; only active when on)
+	const scaleBtn = document.getElementById('toScale');
+	const exagIn = document.getElementById('exaggeration'), exagOut = document.getElementById('exaggerationOut');
+	const exLo = Math.log(SCALE.minExaggeration), exHi = Math.log(SCALE.maxExaggeration);
+	state.exaggeration = clamp(state.exaggeration, SCALE.minExaggeration, SCALE.maxExaggeration);
+	exagIn.value = (Math.log(state.exaggeration) - exLo) / (exHi - exLo) * 100;
+	function syncScale() {
+		scaleBtn.setAttribute('aria-pressed', state.toScale);
+		exagIn.disabled = !state.toScale;
+		const x = state.exaggeration;
+		exagOut.textContent = (x < 10 ? x.toFixed(1).replace(/\.0$/, '') : Math.round(x)) + '\u00d7';
+		applyScale();
+	}
+	const orbitsBtn = document.getElementById('trueOrbits');
+	orbitsBtn.setAttribute('aria-pressed', state.trueOrbits);
+	orbitsBtn.addEventListener('click', () => {
+		state.trueOrbits = !state.trueOrbits; saveFlag('orrery.trueOrbits', state.trueOrbits);
+		orbitsBtn.setAttribute('aria-pressed', state.trueOrbits);
+	});
+	scaleBtn.addEventListener('click', () => { state.toScale = !state.toScale; saveFlag('orrery.toScale', state.toScale); syncScale(); });
+	exagIn.addEventListener('input', () => {
+		state.exaggeration = Math.exp(exLo + exagIn.value / 100 * (exHi - exLo));
+		try { localStorage.setItem('orrery.exaggeration', state.exaggeration); } catch (err) { /* storage unavailable */ }
+		syncScale();
+	});
+	syncScale();
+
+	// Stars toggle: shows or hides the background starfield (remembered like Labels)
+	const starsBtn = document.getElementById('stars');
+	starsBtn.setAttribute('aria-pressed', state.stars);
+	starsBtn.addEventListener('click', () => { state.stars = !state.stars; saveFlag('orrery.stars', state.stars); starsBtn.setAttribute('aria-pressed', state.stars); });
 	document.getElementById('today').addEventListener('click', () => { state.days = state.moonDays = nowDays(); });
-	document.getElementById('reset').addEventListener('click', () => { Object.assign(state, DEFAULT_VIEW); setCenter(null); });
+	document.getElementById('reset').addEventListener('click', () => { Object.assign(state, DEFAULT_VIEW); setCenter(START_CENTER); });
 
 	// Center selector: the Sun (value '') or any planet
 	const centerSel = document.getElementById('centerOn');
 	for (const b of [SUN, ...PLANETS]) centerSel.add(new Option(b.label || b.name, b === SUN ? '' : b.name));
 	centerSel.addEventListener('change', () => setCenter(PLANETS.find(p => p.name === centerSel.value) || null));
+	const START_CENTER = PLANETS.find(p => p.name === INITIAL.center) || null;    // initial.center ('Sun' or unknown = the Sun)
+	state.center = START_CENTER; centerSel.value = START_CENTER ? START_CENTER.name : '';    // no glide on load
 
 	// Hit-test: the body whose label is under the pointer, else the nearest planet or Sun within its radius + controls.hitMargin px, or null
 	// Labels are drawn on top, so a pointer over a label picks that label's body first.
@@ -1355,7 +1497,7 @@
 		if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
 		if (pinch0 && pointers.size === 2) {
 			const [a, b] = [...pointers.values()];
-			state.zoom = clamp(pinch0.zoom * Math.hypot(a.x - b.x, a.y - b.y) / pinch0.d, ZOOM_MIN, ZOOM_MAX);
+			state.zoom = clamp(pinch0.zoom * Math.hypot(a.x - b.x, a.y - b.y) / pinch0.d, ZOOM_MIN, zoomMax());
 			return;
 		}
 		if (drag) {
@@ -1389,30 +1531,84 @@
 	canvas.addEventListener('wheel', e => {
 		e.preventDefault();
 		if (drag && drag.moved) return;
-		state.zoom = clamp(state.zoom * Math.exp(-e.deltaY * CTRL.wheelZoom), ZOOM_MIN, ZOOM_MAX);
+		state.zoom = clamp(state.zoom * Math.exp(-e.deltaY * CTRL.wheelZoom), ZOOM_MIN, zoomMax());
 	}, { passive: false });
 
-	// Hide / show the control bar with its buttons or the H key. The choice is saved, but only tablets use it on the next visit.
-	// On phone-sized screens the bar always starts hidden (just the Controls button shows), and on desktop it always starts shown.
-	// On touch-only devices like tablets it starts hidden unless the visitor chose to show it before.
-	const bar = document.querySelector('.bar');
-	const hideBtn = document.getElementById('hideHud'), showBtn = document.getElementById('showHud');
-	const isPhone = window.matchMedia('(max-width: 560px)').matches;
-	const isMobile = isPhone || window.matchMedia('(hover: none) and (pointer: coarse)').matches;
-	function setHud(visible, remember = true) {
-		bar.hidden = !visible; showBtn.hidden = visible;
-		if (remember) saveFlag('orrery.hud', visible);
+	// Controls panel: starts collapsed, with just the Controls button showing. It slides up when the Controls button is clicked
+	// or tapped (or with the H key) and closes again by itself: with a mouse, once the pointer leaves it (below); on touch
+	// screens, with a tap outside the cards; from the keyboard, with H or Escape. A closed panel is inert, so its controls
+	// can't be tabbed to while off screen.
+	const panel = document.getElementById('panel'), showBtn = document.getElementById('showHud');
+	const hudOpen = () => panel.classList.contains('open');
+	function setHud(visible) {
+		panel.classList.toggle('open', visible); panel.inert = !visible;
+		showBtn.classList.toggle('away', visible); showBtn.inert = visible;
+		showBtn.setAttribute('aria-expanded', visible);
 	}
-	hideBtn.addEventListener('click', () => { setHud(false); showBtn.focus(); });
-	showBtn.addEventListener('click', () => { setHud(true); hideBtn.focus(); });
-	setHud(isPhone ? false : isMobile ? loadFlag('orrery.hud', false) : true, false);
-	stage.classList.add('hud-ready');    // from here on the hidden attributes decide (see the CSS)
+	// Closing moves focus that was inside the panel back to the Controls button (preventScroll: the panel is sliding, and
+	// scrolling something into view would shift the scene)
+	const focusQuiet = el => el.focus({ preventScroll: true });
+	function closeHud() {
+		if (!hudOpen()) return;
+		const hadFocus = panel.contains(document.activeElement);
+		setHud(false);
+		if (hadFocus) focusQuiet(showBtn);
+	}
+	// Opened from the keyboard, focus goes to the first control (the date); opened with a click or tap, it stays put
+	showBtn.addEventListener('click', e => { setHud(true); if (e.detail === 0) focusQuiet(dateOut); });
+	setHud(false);
+	requestAnimationFrame(() => stage.classList.add('hud-ready'));    // from here on sliding is animated (see the CSS)
 
-	// Keyboard (while focus is inside the scene): Space toggles play/pause, H hides or shows the controls
-	canvas.closest('.orrery').addEventListener('keydown', e => {
+	// A tap or click on the scene outside the cards closes the panel
+	stage.addEventListener('pointerdown', e => {
+		if (hudOpen() && !e.target.closest('.card, .show-hud')) closeHud();
+	});
+
+	// With a mouse: pointing at the Controls button opens the panel, and it closes again once the pointer has been outside
+	// the cards for controls.hoverCloseDelay ms. It stays open while a control is in use: during a drag that started in the
+	// panel (e.g. a slider), while the date field is being edited, and while the Center on dropdown list is open (the list
+	// isn't part of the page, so the pointer looks like it left; the page gets no pointer events while it's open, so the next
+	// one means it has closed). Then it closes if the pointer is outside.
+	if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+		const region = [showBtn, ...panel.querySelectorAll('.card')];
+		let inside = false, pressed = false, listOpen = false, closeTimer = 0;
+		const busy = () => pressed || listOpen || document.activeElement === dateIn;
+		const cancelClose = () => { clearTimeout(closeTimer); closeTimer = 0; };
+		function scheduleClose() {
+			cancelClose();
+			closeTimer = setTimeout(() => {
+				closeTimer = 0;
+				if (!inside && !busy()) closeHud();
+			}, CTRL.hoverCloseDelay);
+		}
+		for (const el of region) {
+			el.addEventListener('pointerenter', e => {
+				if (e.pointerType !== 'mouse') return;
+				inside = true; cancelClose();
+				if (el === showBtn && !hudOpen()) setHud(true);
+			});
+			el.addEventListener('pointerleave', e => {
+				if (e.pointerType !== 'mouse') return;
+				inside = false; scheduleClose();
+			});
+		}
+		panel.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') pressed = true; });
+		const released = () => { if (pressed) { pressed = false; if (!inside) scheduleClose(); } };
+		window.addEventListener('pointerup', released);
+		panel.addEventListener('focusout', () => { if (!inside) scheduleClose(); });    // e.g. the date field was closed
+		centerSel.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') listOpen = true; });
+		const listClosed = () => { if (listOpen) { listOpen = false; if (!inside) scheduleClose(); } };
+		centerSel.addEventListener('change', listClosed);
+		// A button released over the dropdown list never reaches the page, so a move with no button held also ends a press
+		window.addEventListener('pointermove', e => { if (e.buttons === 0) { released(); listClosed(); } });
+	}
+
+	// Keyboard (while focus is inside the scene): Space toggles play/pause, H opens or closes the controls, Escape closes them
+	stage.addEventListener('keydown', e => {
+		if (e.key === 'Escape' && hudOpen()) { closeHud(); return; }
 		if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
 		if (e.code === 'Space' && e.target === canvas) { e.preventDefault(); playBtn.click(); }
-		if (e.key === 'h' || e.key === 'H') setHud(bar.hidden);
+		if (e.key === 'h' || e.key === 'H') { if (hudOpen()) closeHud(); else { setHud(true); focusQuiet(dateOut); } }
 	});
 	function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 })();

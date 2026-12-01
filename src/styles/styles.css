@@ -147,6 +147,7 @@ body {
 	flex: 1;
 	min-height: 200px;    /* low enough for phones held sideways, so the scene fits below the header without scrolling */
 	overflow: hidden;
+	overflow: clip;    /* can't be scrolled at all, even by focusing the panel while it's still sliding in */
 	/* Scene colors, read each frame by main.js (readSceneColors and the label colors); light theme values below */
 	--space: #0e1320;                          /* sky */
 	--scene-label: #7f9bff;                    /* planet labels (see SOLAR_DATA.labels in data.js) */
@@ -188,75 +189,94 @@ body {
 	pointer-events: none;
 }
 
-.orrery .hud { position: absolute; left: 0; right: 0; pointer-events: none; padding-inline: 16px; }
-.orrery .hud > * { pointer-events: auto; }
-.orrery .bottom { bottom: 0; padding-bottom: 18px; display: flex; justify-content: center; }
+/* ----- Controls panel -----
+   Three cards (Animation, Viewing, Scaling) that slide up together from the bottom center over the scene (main.js toggles
+   .open on the panel). Side by side on wide screens, wrapping onto more rows on narrower ones. Each card has the same
+   background, blur and border as the site header, so it follows the light / dark theme. The panel itself is transparent and
+   lets clicks and drags in the gaps between the cards through to the scene. The Controls button at the bottom center opens it;
+   it closes by itself (see main.js). */
+.orrery .panel {
+	position: absolute; bottom: 18px; left: 12px; right: 12px; z-index: 2; max-height: calc(100% - 30px);
+	overflow-y: auto; overscroll-behavior: contain; pointer-events: none;
+	display: flex; flex-wrap: wrap; justify-content: center; align-items: stretch; gap: 12px;    /* centered across the bottom; cards in a row share a height; the panel is only as tall as its cards (it sits on the bottom edge), so it scrolls from the top when it's taller than the view */
+	transform: translateY(calc(100% + 30px)); visibility: hidden;
+}
+.orrery .panel.open { transform: none; visibility: visible; }
+/* Animate only after main.js has set the starting state, so the panel doesn't slide on page load */
+.orrery.hud-ready .panel { transition: transform 0.28s ease, visibility 0s linear 0.28s; }
+.orrery.hud-ready .panel.open { transition: transform 0.28s ease, visibility 0s; }
 
-.orrery .bar {
-	display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px;
-	border-radius: 999px; padding: 8px 10px;
-
-	/* same background, blur and border as the site header (follows the light / dark theme) */
+.orrery .card {
+	pointer-events: auto; width: 252px; max-width: 100%;
+	display: flex; flex-direction: column; gap: 12px; padding: 10px 14px 16px;
+	border-radius: 18px;
 	background: color-mix(in srgb, var(--bg) 85%, transparent); border: 1px solid var(--border);
 	backdrop-filter: saturate(1.6) blur(12px); -webkit-backdrop-filter: saturate(1.6) blur(12px);
-	max-width: 100%;
+	box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
 }
+.orrery .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 34px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.orrery .card-title { margin: 0; font: 700 0.8rem var(--font-body); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
+.orrery .row { display: flex; gap: 8px; }
+.orrery .row > button { flex: 1; }
+
 /* Like the header's icon buttons: no border, primary text, a soft background and secondary text on hover */
-.orrery .bar button {
+.orrery .panel button, .orrery .show-hud {
 	font: 600 0.95rem/1 var(--font-body);    /* same as the header links */ color: var(--primary); background: transparent;
 	border: 0; border-radius: 999px; padding: 0.6rem 0.9rem; cursor: pointer; margin: 0;
 }
-.orrery .bar button:hover { background: var(--bg-alt); color: var(--secondary-text); }
-.orrery .bar button[aria-pressed="true"] { background: color-mix(in srgb, var(--primary) 22%, transparent); }
+.orrery .panel .row > button, .orrery .card > button { background: color-mix(in srgb, var(--primary) 8%, transparent); }
+.orrery .panel button:hover, .orrery .show-hud:hover { background: var(--bg-alt); color: var(--secondary-text); }
+.orrery .panel button[aria-pressed="true"] { background: color-mix(in srgb, var(--primary) 22%, transparent); }
 
-/* Play / Pause works like the Labels toggle: tinted while the animation is running (aria-pressed, set by main.js), plain when paused */
-.orrery .bar button.play { min-width: 74px; }
-.orrery .speed { display: flex; align-items: center; gap: 10px; font: 0.8rem var(--font-body); color: var(--text-muted); margin: 0; }
-.orrery .speed output { font-family: var(--font-body); color: var(--text); min-width: 10ch; font-variant-numeric: tabular-nums; }
-.orrery .date { font: 500 0.9rem var(--font-body); color: var(--text); min-width: 11ch; text-align: center; font-variant-numeric: tabular-nums; padding-left: 6px; }
-.orrery input[type="range"] { width: 130px; accent-color: var(--primary); margin: 0; }
 
-/* Center selector: same label style as Speed, the select styled like the bar's buttons */
-.orrery .center-on { display: flex; align-items: center; gap: 8px; font: 0.8rem var(--font-body); color: var(--text-muted); margin: 0; }
-.orrery .center-on select {
-	font: 600 0.95rem/1 var(--font-body); color: var(--primary); background-color: transparent;
-	border: 1px solid var(--border); border-radius: 999px; padding: 0.45rem 2rem 0.45rem 0.7rem; cursor: pointer; margin: 0;
-	/* Our own caret (the native one ignores padding): a small chevron in the text color, 12px in from the right border */
-	-webkit-appearance: none; appearance: none;
-	background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
-	background-position: calc(100% - 17px) 55%, calc(100% - 12px) 55%;
-	background-size: 5px 5px;
-	background-repeat: no-repeat;
+/* Labeled fields (Speed, Center on): a small muted heading with the value on the right, the control full width below */
+.orrery .field { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.orrery .field-head { display: flex; justify-content: space-between; align-items: baseline; font: 0.8rem var(--font-body); color: var(--text-muted); }
+.orrery .field-head output { font: 500 0.85rem var(--font-body); color: var(--text); font-variant-numeric: tabular-nums; }
+.orrery input[type="range"] { width: 100%; accent-color: var(--primary); margin: 0; }
+/* Size exaggeration is only active while Planets to scale is on */
+.orrery .field:has(input:disabled) { opacity: 0.45; }
+.orrery input[type="range"]:disabled { cursor: not-allowed; }
+.orrery .field select {
+	width: 100%; font: 600 0.95rem/1.2 var(--font-body); color: var(--primary); background: transparent;
+	border: 1px solid var(--border); border-radius: 10px; padding: 0.5rem 0.7rem; cursor: pointer; margin: 0;
 }
-.orrery .center-on select:hover { background-color: var(--bg-alt); color: var(--secondary-text); }
-.orrery .center-on option { color: var(--text); background: var(--bg); }
-.orrery .bar button.hide { color: var(--text-muted); }
-.orrery .bar button.hide:hover { color: var(--secondary-text); }
+.orrery .field select:hover { background: var(--bg-alt); }
+.orrery .field option { color: var(--text); background: var(--bg); }
 
-/* Same look as the control bar's buttons: no border, primary text, a soft background and secondary text on hover */
+/* The date: a button showing the simulated date; clicked, it becomes a date field of the same size (main.js swaps them) */
+.orrery .date-edit { display: flex; margin: 0; min-height: 2.6rem; }
+.orrery .panel button.date, .orrery .date-edit input[type="date"] {
+	font: 600 1.35rem/1.2 var(--font-body); color: var(--text); font-variant-numeric: tabular-nums;
+	text-align: left; border: 1px solid transparent; border-radius: 10px; padding: 0.3rem 0.5rem; margin: 0 -0.5rem; width: calc(100% + 1rem);
+	background: transparent;
+}
+.orrery .panel button.date { cursor: text; }
+.orrery .panel button.date:hover { background: var(--bg-alt); color: var(--text); border-color: var(--border); }
+.orrery .date-edit input[type="date"] { border-color: var(--border); background: var(--bg-alt); min-width: 0; }
+
+/* Controls button: bottom center, with the panel's background so it reads over the scene in both themes; hidden while the panel is open */
 .orrery .show-hud {
-	font: 600 0.95rem/1 var(--font-body);    /* same as the header links */ color: var(--primary);
-	border-radius: 999px; padding: 0.6rem 0.9rem; cursor: pointer; margin: 0;
-	/* same background as the control bar, so it reads over the dark scene in both themes */
+	position: absolute; left: 50%; transform: translateX(-50%); bottom: 18px; z-index: 1; white-space: nowrap;
+	display: inline-flex; align-items: center; gap: 8px;
 	background: color-mix(in srgb, var(--bg) 85%, transparent); border: 1px solid var(--border);
 	backdrop-filter: saturate(1.6) blur(12px); -webkit-backdrop-filter: saturate(1.6) blur(12px);
 }
-.orrery .show-hud:hover { background: var(--bg-alt); color: var(--secondary-text); }
+.orrery .show-hud.away { opacity: 0; pointer-events: none; }
+.orrery.hud-ready .show-hud { transition: opacity 0.2s ease; }
+
 .orrery button:focus-visible, .orrery input:focus-visible, .orrery select:focus-visible, .orrery canvas:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .orrery canvas:focus-visible { outline-offset: -2px; }
 
-/* Before main.js has run (it adds .hud-ready), show the controls' default state so they don't flash:
-   the bar on desktop, just the Controls button on phones (narrow or touch-only screens). Matches isMobile in main.js. */
-.orrery:not(.hud-ready) .show-hud { display: none; }
-@media (max-width: 560px), (hover: none) and (pointer: coarse) {
-	.orrery:not(.hud-ready) .bar { display: none; }
-	.orrery:not(.hud-ready) .show-hud { display: inline-block; }
-}
-
 @media (max-width: 560px) {
 	.orrery .orrery-title { top: 14px; }
-	.orrery .bar { border-radius: 18px; }
-	.orrery .bar { gap: 8px 10px; }
-	.orrery input[type="range"] { width: 90px; }
-	.orrery .speed output { min-width: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+	.orrery.hud-ready .panel, .orrery.hud-ready .panel.open, .orrery.hud-ready .show-hud { transition: none; }
+}
+@media (max-width: 560px) {
+	.orrery .card { width: 100%; }
+	/* Stacked cards are tall on phones: the panel takes at most two thirds of the height and scrolls, so there's always some
+	   scene above it to tap, which closes it */
+	.orrery .panel { max-height: 66%; }
 }

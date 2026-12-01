@@ -32,9 +32,26 @@ const SOLAR_DATA = (() => {
 		// maxSpinSpeed = above this many days/s the planets stop spinning faster (faster looks like flicker or backwards spin);
 		// maxMoonSpeed = the moons' clock never runs faster than this many days/s, so fast inner moons like Io stay easy to follow
 		// (they all slow by the same factor; at 1, Io takes about 1.8 s per orbit). Moons with realSpeed: true ignore it.
+		// Controls panel: it starts collapsed. With a mouse it opens when the pointer is over the Controls button and closes once
+		// the pointer has been outside the panel's cards for hoverCloseDelay milliseconds (the delay lets it cross the gaps between
+		// them). On touch screens it opens with a tap on the Controls button and closes with a tap outside the cards.
 		controls: {
 			dragSpeed: 0.006, tiltSpeed: 0.005, dragThreshold: 4, wheelZoom: 0.0015, hitMargin: 10,
 			minSpeed: 0.16, maxSpeed: 365.25, maxSpinSpeed: 10, maxMoonSpeed: 1,
+			hoverCloseDelay: 350,
+		},
+
+		// Starting state of the controls, used on a first visit. Choices a visitor makes with the play button, Labels, Stars,
+		// Orbits to scale, Planets to scale and the size exaggeration slider are remembered in their browser and win over these.
+		// playing = animation running (on a first visit, visitors whose system asks for reduced motion start paused);
+		// speed = simulated days per real second (between controls.minSpeed and maxSpeed; not remembered);
+		// labels / stars = planet labels / background stars shown; center = body the view is centered on ('Sun' or a planet's
+		// name; Reset view returns to it; not remembered); trueOrbits / planetsToScale = the Scaling toggles;
+		// exaggeration = size exaggeration (between scale.minExaggeration and maxExaggeration).
+		initial: {
+			playing: true, speed: 7,
+			labels: true, stars: true, center: 'Sun',
+			trueOrbits: false, planetsToScale: false, exaggeration: 5,
 		},
 
 		// Rendering quality: maxPixelRatio = cap on the screen's device pixel ratio (lower = faster, blurrier);
@@ -82,7 +99,7 @@ const SOLAR_DATA = (() => {
 		},
 
 		// r: stylized radius (scene units; Mercury's orbit is at 62, so keep it well under that)
-		sun: { name: 'Sun', label: 'Sun', r: 40, glow: '#ffc768', url: 'https://science.nasa.gov/sun',
+		sun: { name: 'Sun', label: 'Sun', r: 40, km: 695700, glow: '#ffc768', url: 'https://science.nasa.gov/sun',
 			// Sunspots: lat / lon on the Sun's surface (degrees), size = radius as a fraction of the Sun's radius,
 			// group = spots with the same number appear, wander and disappear together.
 			// They turn with the Sun (rotationDays = one turn, in simulated days) and fade toward the edge of the disc.
@@ -142,19 +159,20 @@ const SOLAR_DATA = (() => {
 
 		// name: identifier used to match orbitRadius and shading entries (don't change), label: text shown on screen,
 		// a: semi-major axis (AU, real distance; kept for reference), L0: mean longitude at J2000 (deg),
-		// P: sidereal period (days), r: stylized radius (exaggerated size differences: Jupiter largest, Pluto smallest), glow: halo/label color,
+		// P: sidereal period (days), r: stylized radius (exaggerated size differences: Jupiter largest, Pluto smallest),
+		// km: true mean radius (km; used by the To scale option), glow: halo/label color,
 		// rings: ring style (a key of the rings section below), ringOpacity: ring opacity multiplier (0 = invisible, 1 = full; defaults to 1), inc/node: orbit inclination and ascending node (Pluto only),
 		// url: page opened (in the same tab) when the body is clicked
 		planets: [
-			{ name: 'Mercury', label: 'Mercury', url: 'https://science.nasa.gov/mercury', a: 0.387, L0: 252.25, P: 87.969, r: 9.8, glow: '#d9c8b4' },
-			{ name: 'Venus', label: 'Venus', url: 'https://science.nasa.gov/venus', a: 0.723, L0: 181.98, P: 224.701, r: 12.9, glow: '#ffd892' },
-			{ name: 'Earth', label: 'Earth', url: 'https://science.nasa.gov/earth', a: 1.0, L0: 100.46, P: 365.256, r: 13.2, glow: '#6cc0ff' },
-			{ name: 'Mars', label: 'Mars', url: 'https://science.nasa.gov/mars', a: 1.524, L0: 355.45, P: 686.98, r: 11.3, glow: '#ff8a5c' },
-			{ name: 'Jupiter', label: 'Jupiter', url: 'https://science.nasa.gov/jupiter', a: 5.203, L0: 34.40, P: 4332.59, r: 18.8, glow: '#f0c08c' },
-			{ name: 'Saturn', label: 'Saturn', url: 'https://science.nasa.gov/saturn', a: 9.537, L0: 49.94, P: 10759.22, r: 16.7, glow: '#f2d898', rings: 'saturn', ringOpacity: 0.5 },
-			{ name: 'Uranus', label: 'Uranus', url: 'https://science.nasa.gov/uranus', a: 19.19, L0: 313.23, P: 30688.5, r: 15.1, glow: '#9ee8ee', rings: 'uranus' },
-			{ name: 'Neptune', label: 'Neptune', url: 'https://science.nasa.gov/neptune', a: 30.07, L0: 304.88, P: 60182, r: 14.9, glow: '#6d8dff' },
-			{ name: 'Pluto', label: 'Pluto', url: 'https://science.nasa.gov/pluto', a: 39.48, L0: 238.93, P: 90560, r: 8.8, glow: '#e8cfae', inc: 17.1 * DEG, node: 110.3 * DEG },
+			{ name: 'Mercury', label: 'Mercury', url: 'https://science.nasa.gov/mercury', a: 0.387, L0: 252.25, P: 87.969, r: 9.8, km: 2440, glow: '#d9c8b4' },
+			{ name: 'Venus', label: 'Venus', url: 'https://science.nasa.gov/venus', a: 0.723, L0: 181.98, P: 224.701, r: 12.9, km: 6052, glow: '#ffd892' },
+			{ name: 'Earth', label: 'Earth', url: 'https://science.nasa.gov/earth', a: 1.0, L0: 100.46, P: 365.256, r: 13.2, km: 6371, glow: '#6cc0ff' },
+			{ name: 'Mars', label: 'Mars', url: 'https://science.nasa.gov/mars', a: 1.524, L0: 355.45, P: 686.98, r: 11.3, km: 3390, glow: '#ff8a5c' },
+			{ name: 'Jupiter', label: 'Jupiter', url: 'https://science.nasa.gov/jupiter', a: 5.203, L0: 34.40, P: 4332.59, r: 18.8, km: 69911, glow: '#f0c08c' },
+			{ name: 'Saturn', label: 'Saturn', url: 'https://science.nasa.gov/saturn', a: 9.537, L0: 49.94, P: 10759.22, r: 16.7, km: 58232, glow: '#f2d898', rings: 'saturn', ringOpacity: 0.5 },
+			{ name: 'Uranus', label: 'Uranus', url: 'https://science.nasa.gov/uranus', a: 19.19, L0: 313.23, P: 30688.5, r: 15.1, km: 25362, glow: '#9ee8ee', rings: 'uranus' },
+			{ name: 'Neptune', label: 'Neptune', url: 'https://science.nasa.gov/neptune', a: 30.07, L0: 304.88, P: 60182, r: 14.9, km: 24622, glow: '#6d8dff' },
+			{ name: 'Pluto', label: 'Pluto', url: 'https://science.nasa.gov/pluto', a: 39.48, L0: 238.93, P: 90560, r: 8.8, km: 1188, glow: '#e8cfae', inc: 17.1 * DEG, node: 110.3 * DEG },
 		],
 
 		// Compressed but proportioned spacing (scene units). Real distances span 100x (0.39 to 39.5 AU), too much to show with
@@ -162,6 +180,20 @@ const SOLAR_DATA = (() => {
 		// the real ones (Venus-Earth smallest, then Mercury-Venus, Earth-Mars, Mars-Jupiter, Jupiter-Saturn, Neptune-Pluto,
 		// Saturn-Uranus, and Uranus-Neptune largest), so the rocky planets huddle near the Sun and the giants spread far out.
 		// The inner gaps stay wide enough for the planets (and Earth's Moon) not to overlap.
+		// To scale option (Controls panel): planets and moons are drawn at their true size relative to the Sun (whose drawn size,
+		// r, stays the same), times the exaggeration slider. min / maxExaggeration = slider range (log scale);
+		// minPixels = smallest drawn planet radius (pixels), so planets far below a pixel stay visible as dots;
+		// glide = seconds to ease between the stylized and true sizes when the option is switched.
+		// Orbit spacing stays stylized; moons move outward as their planet grows past its usual size so they stay outside it.
+		scale: { minExaggeration: 1, maxExaggeration: 20, minPixels: 1.5, glide: 1.2 },
+
+		// Orbits to scale option (Controls panel): planets, the asteroid belt and the comet sit at their true relative distances
+		// (linear in AU, with Pluto's orbit kept at its usual size so the whole system still fits the screen).
+		// sizeFactor = how much the Sun, the planets and the moons' distances from their planets shrink in this mode, so the Sun
+		// fits inside Mercury's orbit (true spacing puts Mercury only ~6 scene units out); maxZoom = zoom limit in this mode
+		// (higher than view.maxZoom, to reach the crowded inner planets); glide = seconds to ease between the two layouts.
+		trueOrbits: { sizeFactor: 0.1, maxZoom: 80, glide: 1.2 },
+
 		orbitRadius: { Mercury: 62, Venus: 94, Earth: 124, Mars: 166, Jupiter: 238, Saturn: 316, Uranus: 422, Neptune: 534, Pluto: 620 },
 
 		// Ring styles, referenced by a planet's rings field. All radii are in planet radii, measured from the planet's centre.
@@ -279,21 +311,21 @@ const SOLAR_DATA = (() => {
 		// shading = as in the shading section above (tilt is ignored for equatorial moons: they share the planet's tilt, so they stay
 		// tidally locked, always showing the planet the same face)
 		moons: [
-			{ name: 'Moon', parent: 'Earth', orbitDays: 27.32, phase: 0, distance: 19, r: 2.2, minPixels: 1.8, equatorial: false, realSpeed: true,
+			{ name: 'Moon', parent: 'Earth', orbitDays: 27.32, phase: 0, distance: 19, r: 2.2, km: 1737, minPixels: 1.8, equatorial: false, realSpeed: true,
 				shading: { tilt: 6.7 * DEG, spin: 0, limb: 0.05, atmo: null, atmoK: 0 } },
 
 			// Jupiter's Galilean moons (Io, Europa and Ganymede are in a 1:2:4 orbital resonance)
-			{ name: 'Io', parent: 'Jupiter', orbitDays: 1.769, phase: 106.1, distance: 25.5, r: 1.9, minPixels: 1.5, equatorial: true, realSpeed: true,
+			{ name: 'Io', parent: 'Jupiter', orbitDays: 1.769, phase: 106.1, distance: 25.5, r: 1.9, km: 1822, minPixels: 1.5, equatorial: true, realSpeed: true,
 				shading: { spin: 0, limb: 0.1, atmo: null, atmoK: 0 } },
-			{ name: 'Europa', parent: 'Jupiter', orbitDays: 3.551, phase: 175.7, distance: 29.5, r: 1.7, minPixels: 1.4, equatorial: true, realSpeed: true,
+			{ name: 'Europa', parent: 'Jupiter', orbitDays: 3.551, phase: 175.7, distance: 29.5, r: 1.7, km: 1561, minPixels: 1.4, equatorial: true, realSpeed: true,
 				shading: { spin: 0, limb: 0.06, atmo: null, atmoK: 0 } },
-			{ name: 'Ganymede', parent: 'Jupiter', orbitDays: 7.155, phase: 120.6, distance: 34, r: 2.5, minPixels: 1.8, equatorial: true, realSpeed: true,
+			{ name: 'Ganymede', parent: 'Jupiter', orbitDays: 7.155, phase: 120.6, distance: 34, r: 2.5, km: 2634, minPixels: 1.8, equatorial: true, realSpeed: true,
 				shading: { spin: 0, limb: 0.08, atmo: null, atmoK: 0 } },
-			{ name: 'Callisto', parent: 'Jupiter', orbitDays: 16.689, phase: 84.4, distance: 40, r: 2.3, minPixels: 1.7, equatorial: true, realSpeed: true,
+			{ name: 'Callisto', parent: 'Jupiter', orbitDays: 16.689, phase: 84.4, distance: 40, r: 2.3, km: 2410, minPixels: 1.7, equatorial: true, realSpeed: true,
 				shading: { spin: 0, limb: 0.08, atmo: null, atmoK: 0 } },
 
 			// Saturn's largest moon, wrapped in thick orange haze; it orbits outside the rings, in their plane
-			{ name: 'Titan', parent: 'Saturn', orbitDays: 15.945, phase: 15, distance: 46, r: 2.5, minPixels: 1.8, equatorial: true, realSpeed: true,
+			{ name: 'Titan', parent: 'Saturn', orbitDays: 15.945, phase: 15, distance: 46, r: 2.5, km: 2575, minPixels: 1.8, equatorial: true, realSpeed: true,
 				shading: { spin: 0, limb: 0.3, atmo: [1, 0.72, 0.38], atmoK: 0.6 } },
 		],
 
