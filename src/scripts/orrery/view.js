@@ -99,7 +99,7 @@ function camera() {
 	ca = Math.cos(state.az); sa = Math.sin(state.az); ce = Math.cos(state.el); se = Math.sin(state.el);
 	RW = [ca, -sa, 0]; UW = [sa * se, ca * se, ce]; TW = [-sa * ce, -ca * ce, se];
 	const extent = PLUTO.Rs + VIEW.fitPadding;    // the stylized system's size, so the orbit layout doesn't change the zoom
-	const reserve = Math.min(VIEW.barReserve, H * VIEW.barReserveFraction);    // room kept free for the control bar; less on short screens (phones held sideways)
+	const reserve = Math.min(VIEW.barReserve, H * VIEW.barReserveFraction);    // height left out of the fit (view.barReserve); less on short screens (phones held sideways)
 	const fit = Math.min(W / (2 * extent + VIEW.fitMarginX), (H - reserve) / (2 * extent * Math.abs(Math.sin(DEFAULT_VIEW.el)) + VIEW.fitMarginY));
 	scale = Math.max(VIEW.minScale, fit) * state.zoom;
 	cx = W / 2; cy = H / 2 - headerH / 2;    // centered in the whole window, header included

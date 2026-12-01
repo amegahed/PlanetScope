@@ -17,7 +17,7 @@ const stage = canvas.closest('.orrery');
 const LABEL = SOLAR_DATA.labels;
 const labelColors = { normal: LABEL.color, hover: LABEL.hoverColor };
 
-// Label font size (CSS pixels) and family, read each frame from the control bar's buttons so the two always match
+// Label font size (CSS pixels) and family, read each frame from the controls panel's buttons so the two always match
 // (the site's body font, --font-body)
 const sizeRef = document.getElementById('play');
 let labelSize = LABEL.size, labelFamily = LABEL.family;

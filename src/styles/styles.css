@@ -9,17 +9,14 @@
 
 :root {
 	--primary: #7f9bff;
-	--primary-strong: #a9bcff;
 	--secondary: #ff8a3d;
 	--secondary-text: #ff9a55;
 	--bg: #0e1320;
 	--bg-alt: #131a2b;
 	--surface: #172036;
-	--card-bg: var(--surface);
 	--text: #e6e9f2;
 	--text-muted: #a3acc2;
 	--border: #263252;
-	--on-accent: #0e1320;
 
 	--font-brand: 'Orbitron', system-ui, sans-serif;
 	/* the header's "PlanetScope" */
@@ -31,7 +28,6 @@
 /* Light theme (set on <html> by theme.js) */
 :root[data-theme="light"] {
 	--primary: #3d5cc4;
-	--primary-strong: #2c4499;
 	--secondary: #e06a1b;
 	--secondary-text: #b9530c;
 	--bg: #f6f7fb;
@@ -40,7 +36,6 @@
 	--text: #161c2e;
 	--text-muted: #586180;
 	--border: #d4d9e6;
-	--on-accent: #ffffff;
 	color-scheme: light;
 }
 
@@ -121,7 +116,7 @@ body {
 	color: var(--secondary-text);
 }
 
-/* Icon buttons: no border, primary color, a soft background and secondary color on hover (same as the control bar's buttons) */
+/* Icon buttons: no border, primary color, a soft background and secondary color on hover (like the controls panel's buttons) */
 .icon-button {
 	display: inline-grid;
 	place-items: center;
@@ -488,8 +483,7 @@ a.icon-button {
 }
 
 /* Solar system (orrery) filling the home page's main area, between the header and footer. */
-.orrery-main,
-.orrery-page {
+.orrery-main {
 	display: flex;
 	flex-direction: column;
 	flex: 1;
@@ -497,13 +491,10 @@ a.icon-button {
 }
 
 /* Solar system (orrery) embedded on the home page. Adapted from the standalone full-screen version:
-   everything is scoped to .orrery, and the canvas and control bar are positioned inside the box instead of the viewport.
+   everything is scoped to .orrery, and the canvas and controls panel are positioned inside the box instead of the viewport.
    The scene's background is the page's background color. */
 .orrery {
 	--ink: #e9ecf6;
-	--dim: #8b93b3;
-	--line: rgba(160, 172, 220, 0.18);
-	--panel: rgba(14, 19, 40, 0.72);
 	/* controls are styled like the header's buttons and use the site's font (--font-body) and colors */
 	position: relative;
 	flex: 1;

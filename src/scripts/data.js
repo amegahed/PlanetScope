@@ -18,7 +18,8 @@ const SOLAR_DATA = (() => {
 			minZoom: 0.5, maxZoom: 10,
 			minTilt: -90, maxTilt: 90,
 			// Fitting the system to the screen: fitPadding = extra room past Pluto's orbit (scene units);
-			// barReserve = screen height kept free for the control bar (pixels), at most barReserveFraction of the height;
+			// barReserve = screen height left out when fitting the system (pixels; it frames the default view a little smaller and
+			// higher, clear of the Controls button), at most barReserveFraction of the height;
 			// fitMarginX / fitMarginY = extra margin around the fitted system (pixels); minScale = smallest fit scale (pixels per scene unit)
 			fitPadding: 30, barReserve: 150, barReserveFraction: 0.18, fitMarginX: 40, fitMarginY: 90, minScale: 0.15,
 		},
@@ -237,8 +238,8 @@ const SOLAR_DATA = (() => {
 		trueOrbits: { anchor: 'Jupiter', sizeFactor: 0.28, minZoom: 0.15, maxZoom: 80, glide: 1.2 },
 
 		// Information card, shown when a body with no url (or a moon) is clicked. type = kind of body; day = how long one turn on its axis
-		// takes; temperature = typical surface (or cloud-top) temperature; moons = number of known moons (discoveries add more
-		// from time to time, so check before relying on it); about = one-line description.
+		// takes; temperature = typical surface (or cloud-top) temperature; moons = number of known moons (NASA, as of 2026;
+		// discoveries add more from time to time, Jupiter's and Saturn's especially, so check before relying on it); about = one-line description.
 		// The card also shows the diameter (from km), distance from the Sun (from a) and length of year (from P), plus the
 		// current distance from Earth, which follows the simulated date.
 		info: {
@@ -252,11 +253,11 @@ const SOLAR_DATA = (() => {
 				about: 'Our home, and the only world known to have liquid water on its surface and life.' },
 			Mars: { type: 'Rocky planet', day: '24.6 hours', temperature: '−65 °C on average', moons: 2,
 				about: 'A cold desert world with the largest volcano in the solar system, Olympus Mons.' },
-			Jupiter: { type: 'Gas giant', day: '9.9 hours', temperature: '−110 °C at the cloud tops', moons: 95,
+			Jupiter: { type: 'Gas giant', day: '9.9 hours', temperature: '−110 °C at the cloud tops', moons: 115,
 				about: 'The largest planet, more than twice as massive as all the others combined, with its Great Red Spot storm.' },
-			Saturn: { type: 'Gas giant', day: '10.7 hours', temperature: '−140 °C at the cloud tops', moons: 274,
+			Saturn: { type: 'Gas giant', day: '10.7 hours', temperature: '−140 °C at the cloud tops', moons: 293,
 				about: 'Famous for its bright rings of ice and rock; it is the least dense planet.' },
-			Uranus: { type: 'Ice giant', day: '17.2 hours (spins backwards)', temperature: '−195 °C at the cloud tops', moons: 28,
+			Uranus: { type: 'Ice giant', day: '17.2 hours (spins backwards)', temperature: '−195 °C at the cloud tops', moons: 29,
 				about: 'Tipped on its side, so each pole spends 42 years in sunlight and then 42 in darkness.' },
 			Neptune: { type: 'Ice giant', day: '16.1 hours', temperature: '−200 °C at the cloud tops', moons: 16,
 				about: 'The windiest planet, with storms of up to 2,000 km/h, found by mathematics before it was seen.' },
@@ -397,9 +398,9 @@ const SOLAR_DATA = (() => {
 		// pole = the direction the spin axis points, as [right ascension, declination] (degrees, J2000, the stars' coordinates):
 		// the pole the planet spins counterclockwise around (IAU WGCCRE values; for Venus and Uranus, which spin backwards, the
 		// IAU north pole flipped). It sets the axial tilt and seasons for any date, including which face of Saturn's rings the
-		// Sun lights, and the plane equatorial moons orbit in. Tilts: Mercury 0.03°, Venus 177.4°, Earth 23.4°, Mars 25.2°,
+		// Sun lights, and the plane of moons that orbit its equator. Tilts: Mercury 0.03°, Venus 177.4°, Earth 23.4°, Mars 25.2°,
 		// Jupiter 3.1°, Saturn 26.7°, Uranus 97.8°, Neptune 28.3°, Pluto 119.6°. (Neptune's: its J2000 value, without the
-		// small periodic wobble.) tilt (instead of pole) = a simple tilt about the vernal equinox direction, for the Moon.
+		// small periodic wobble.) tilt (instead of pole) = a simple tilt about the vernal equinox direction.
 		// faceSunLon (optional) = a surface longitude (degrees) kept turned toward the Sun; replaces the spin, so the planet stops spinning
 		// and that side stays lit (e.g. faceSunLon: 171.9 on Pluto, the heart's longitude in surfaces.bodies.Pluto, keeps the heart facing the Sun)
 		shading: {
@@ -433,7 +434,7 @@ const SOLAR_DATA = (() => {
 		moons: [
 			{ name: 'Moon', parent: 'Earth', distance: 19, r: 2.2, km: 1737, minPixels: 1.8, realSpeed: true,
 				orbit: { a: 384400, ref: 'ecliptic', e: 0.0554, w: 318.15, M: 135.27, i: 5.16, node: 125.08, P: 27.322, Papsis: 5.997, Pnode: 18.600 },
-				shading: { tilt: 6.7 * DEG, spin: 0, limb: 0.05, atmo: null, atmoK: 0 } },
+				shading: { spin: 0, limb: 0.05, atmo: null, atmoK: 0 } },
 
 			// Jupiter's Galilean moons (Io, Europa and Ganymede are in a 1:2:4 orbital resonance)
 			{ name: 'Io', parent: 'Jupiter', distance: 25.5, r: 1.9, km: 1822, minPixels: 1.5, realSpeed: true,

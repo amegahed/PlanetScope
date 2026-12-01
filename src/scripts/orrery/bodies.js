@@ -16,8 +16,8 @@ function frameFromAxis(n) {
 const frameFromTilt = t => ({ e1: [1, 0, 0], e2: [0, Math.cos(t), Math.sin(t)], n: [0, -Math.sin(t), Math.cos(t)] });
 PLANETS.forEach(p => { p.frame = p.sh.pole ? frameFromAxis(skyDir(p.sh.pole[0], p.sh.pole[1])) : frameFromTilt(p.sh.tilt || 0); });
 
-// Moons aren't clickable bodies; their settings are in SOLAR_DATA.moons. Equatorial moons share their planet's tilt,
-// so their orbit lies in its equator plane and the same face always points at the planet.
+// The moons (settings in SOLAR_DATA.moons): each with its parent planet, its orbit's reference plane (see moonAt) and its
+// surface map. They can be clicked for an information card.
 const MOONS = MOON_CFG.map(m => {
 	const parent = PLANETS.find(p => p.name === m.parent);
 	// Reference plane of its orbit elements: X = where it crosses Earth's equator going north (ascending node on the ICRF
