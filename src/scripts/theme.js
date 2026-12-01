@@ -18,8 +18,7 @@
 		const btn = document.getElementById('themeToggle');
 		if (btn) {
 			const next = theme === 'dark' ? 'light' : 'dark';
-			btn.setAttribute('aria-label', 'Switch to ' + next + ' theme');
-			btn.title = 'Switch to ' + next + ' theme';
+			btn.setAttribute('aria-label', 'Switch to ' + next + ' theme');    // also the button's tooltip (styles.css)
 		}
 	}
 

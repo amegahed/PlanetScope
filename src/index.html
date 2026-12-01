@@ -26,21 +26,24 @@
 </head>
 <body>
       <header class="site-header">
-        <a class="brand" href="./" aria-label="About PlanetScope" aria-haspopup="dialog" title="About PlanetScope">
+        <a class="brand" href="./" aria-label="About PlanetScope" aria-haspopup="dialog">
           <img class="brand-logo" src="images/logos/logo.svg" alt="" width="32" height="32">
           <span class="brand-name primary">Planet</span>
           <span class="brand-name secondary">Scope</span>
         </a>
         <div class="header-actions">
-        <button class="icon-button fullscreen-toggle" id="fullscreenToggle" type="button" aria-label="Enter full screen" title="Enter full screen" hidden>
+        <button class="icon-button fullscreen-toggle" id="fullscreenToggle" type="button" aria-label="Enter full screen" hidden>
           <i class="icon-expand fa-solid fa-expand" aria-hidden="true"></i>
           <i class="icon-collapse fa-solid fa-compress" aria-hidden="true"></i>
         </button>
-        <button class="icon-button theme-toggle" id="themeToggle" type="button" aria-label="Switch theme" title="Switch theme">
+        <button class="icon-button share-button" id="shareView" type="button" aria-label="Share this view">
+          <i class="fa-solid fa-arrow-up-from-bracket" aria-hidden="true"></i>
+        </button>
+        <button class="icon-button theme-toggle" id="themeToggle" type="button" aria-label="Switch theme">
           <i class="icon-sun fa-solid fa-sun" aria-hidden="true"></i>
           <i class="icon-moon fa-solid fa-moon" aria-hidden="true"></i>
         </button>
-        <a class="icon-button github-link" href="https://github.com/amegahed/PlanetScope" target="_blank" rel="noopener" aria-label="PlanetScope on GitHub (opens in a new tab)" title="PlanetScope on GitHub">
+        <a class="icon-button github-link" href="https://github.com/amegahed/PlanetScope" target="_blank" rel="noopener" aria-label="PlanetScope on GitHub (opens in a new tab)" data-tooltip="PlanetScope on GitHub">
           <i class="fa-brands fa-github" aria-hidden="true"></i>
         </a>
         </div>
@@ -113,6 +116,9 @@
         </button>
       </div>
       </main>
+
+<!-- "Link copied" notice for the Share button (scripts/main.js) -->
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <!-- About dialog, opened by the brand logo (scripts/about.js) -->
 <dialog class="about-dialog" id="about" aria-labelledby="aboutTitle">

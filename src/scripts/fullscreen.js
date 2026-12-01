@@ -18,8 +18,7 @@
 		const on = !!current();
 		root.classList.toggle('is-fullscreen', on);
 		const label = on ? 'Exit full screen' : 'Enter full screen';
-		btn.setAttribute('aria-label', label);
-		btn.title = label;
+		btn.setAttribute('aria-label', label);    // also the button's tooltip (styles.css)
 	}
 
 	btn.addEventListener('click', () => {

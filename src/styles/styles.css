@@ -204,6 +204,101 @@ a.icon-button {
 	display: block;
 }
 
+/* Header tooltips: each header button (and the logo) shows its label below it, from its aria-label (or data-tooltip when
+   that should read differently), fading in after a short pause. Shown on mouse hover and keyboard focus; not on touch
+   screens, where a tap would leave it stuck. Buttons on the right open leftward and the logo rightward, so they stay on
+   screen. */
+.site-header .icon-button,
+.site-header .brand {
+	position: relative;
+}
+
+.site-header .icon-button::after,
+.site-header .brand::after {
+	content: attr(aria-label);
+	position: absolute;
+	top: calc(100% + 8px);
+	right: 0;
+	z-index: 20;
+	padding: 0.35rem 0.6rem;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--bg) 92%, transparent);
+	backdrop-filter: saturate(1.6) blur(12px);
+	-webkit-backdrop-filter: saturate(1.6) blur(12px);
+	box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+	color: var(--text);
+	font: 500 0.8rem/1.2 var(--font-body);
+	letter-spacing: normal;
+	white-space: nowrap;
+	pointer-events: none;
+	opacity: 0;
+	transform: translateY(-3px);
+	transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.site-header [data-tooltip]::after {
+	content: attr(data-tooltip);
+}
+
+.site-header .brand::after {
+	right: auto;
+	left: 0;
+}
+
+@media (hover: hover) {
+	.site-header .icon-button:hover::after,
+	.site-header .brand:hover::after {
+		opacity: 1;
+		transform: none;
+		transition-delay: 0.35s;
+	}
+}
+
+.site-header .icon-button:focus-visible::after,
+.site-header .brand:focus-visible::after {
+	opacity: 1;
+	transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.site-header .icon-button::after,
+	.site-header .brand::after {
+		transition: none;
+		transform: none;
+	}
+}
+
+/* "Link copied" notice for the Share button: a small pill under the header, fading in and out */
+.toast {
+	position: fixed;
+	top: calc(64px + env(safe-area-inset-top));
+	left: 50%;
+	z-index: 10;
+	transform: translateX(-50%);
+	padding: 0.55rem 1rem;
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--bg) 90%, transparent);
+	backdrop-filter: saturate(1.6) blur(12px);
+	-webkit-backdrop-filter: saturate(1.6) blur(12px);
+	color: var(--text);
+	font: 500 0.9rem var(--font-body);
+	box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+	animation: about-in 0.2s ease-out;
+}
+
+.toast.leaving {
+	animation: about-out 0.3s ease-in forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.toast,
+	.toast.leaving {
+		animation: none;
+	}
+}
+
 /* ----- About dialog (opened by the brand logo; scripts/about.js) ----- */
 .about-dialog {
 	box-sizing: border-box;
