@@ -1639,9 +1639,32 @@
 		if (u >= 1) timeGlide = null;
 	}
 
+	// Keyboard turns, tilts and zooms, and Reset view, glide the camera to its new angle and zoom instead of snapping: each
+	// frame the view closes a share of the gap to viewTarget (most of it within a quarter second), zoom in proportion. Held
+	// keys keep moving the target, so the view turns steadily. Dragging, scrolling or pinching cancels it. Instant with
+	// reduced motion.
+	let viewTarget = null;
+	function aimView(change) {
+		const t = viewTarget || { az: state.az, el: state.el, zoom: state.zoom };
+		change(t);
+		t.el = clamp(t.el, TILT_MIN, TILT_MAX); t.zoom = clamp(t.zoom, zoomMin(), zoomMax());
+		if (reduced) { Object.assign(state, { az: t.az, el: t.el, zoom: t.zoom }); viewTarget = null; }
+		else viewTarget = t;
+	}
+	function stepView(dt) {
+		if (!viewTarget) return;
+		const t = viewTarget, k = 1 - Math.exp(-dt * 12);
+		state.az += (t.az - state.az) * k;
+		state.el += (t.el - state.el) * k;
+		state.zoom = Math.exp(Math.log(state.zoom) + (Math.log(t.zoom) - Math.log(state.zoom)) * k);
+		if (Math.abs(t.az - state.az) < 1e-4 && Math.abs(t.el - state.el) < 1e-4 && Math.abs(Math.log(t.zoom / state.zoom)) < 1e-4) {
+			Object.assign(state, { az: t.az, el: t.el, zoom: t.zoom }); viewTarget = null;
+		}
+	}
+
 	function frame(now) {
 		const dt = Math.min(0.1, (now - last) / 1000); last = now;
-		stepOrbitMix(dt); stepSizeMix(dt); stepGlide(now);
+		stepOrbitMix(dt); stepSizeMix(dt); stepGlide(now); stepView(dt);
 		if (state.playing && !timeGlide) {    // the clock waits while a date change glides
 			const dir = state.reverse ? -1 : 1;    // Reverse runs every clock backwards
 			state.days += dir * dt * state.speed;
@@ -1835,7 +1858,14 @@
 		for (const ev of ['pointerup', 'pointerleave', 'pointercancel', 'blur']) btn.addEventListener(ev, stop);
 		btn.addEventListener('click', e => { if (e.detail === 0) stepDays(n); });    // keyboard (pointer presses already stepped)
 	}
-	document.getElementById('reset').addEventListener('click', () => { Object.assign(state, DEFAULT_VIEW); setCenter(START_CENTER); });
+	// Reset view glides back to the starting angle and zoom (turning the short way round) and recenters
+	document.getElementById('reset').addEventListener('click', () => {
+		aimView(t => {
+			const turn = ((DEFAULT_VIEW.az - t.az) % TAU + TAU + Math.PI) % TAU - Math.PI;
+			t.az += turn; t.el = DEFAULT_VIEW.el; t.zoom = DEFAULT_VIEW.zoom;
+		});
+		setCenter(START_CENTER);
+	});
 
 	// Center selector: the Sun (value '') or any planet
 	const centerSel = document.getElementById('centerOn');
@@ -2038,6 +2068,7 @@
 	const pointers = new Map();
 	let drag = null, pinch0 = null;
 	canvas.addEventListener('pointerdown', e => {
+		viewTarget = null;    // a drag or pinch takes over from any keyboard / reset glide
 		canvas.setPointerCapture(e.pointerId);
 		pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
 		if (pointers.size === 1) drag = { x: e.offsetX, y: e.offsetY, az: state.az, el: state.el, moved: false,
@@ -2093,6 +2124,7 @@
 
 	// Mouse wheel / trackpad swipe (and trackpad pinch) zooms, except while a drag is rotating the view
 	canvas.addEventListener('wheel', e => {
+		viewTarget = null;
 		e.preventDefault();
 		if (drag && drag.moved) return;
 		state.zoom = clamp(state.zoom * Math.exp(-e.deltaY * CTRL.wheelZoom), zoomMin(), zoomMax());
@@ -2181,13 +2213,44 @@
 		window.addEventListener('pointermove', e => { if (e.buttons === 0) { released(); listClosed(); } });
 	}
 
-	// Keyboard (while focus is inside the scene): Space toggles play/pause, H opens or closes the controls, Escape closes them
-	stage.addEventListener('keydown', e => {
-		if (e.key === 'Escape' && infoBody) { hideInfo(); return; }
-		if (e.key === 'Escape' && hudOpen()) { closeHud(); return; }
-		if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
-		if (e.code === 'Space' && e.target === canvas) { e.preventDefault(); playBtn.click(); }
-		if (e.key === 'h' || e.key === 'H') { if (hudOpen()) closeHud(); else { setHud(true); focusQuiet(dateOut); } }
+	// Keyboard, anywhere on the page except while typing in or adjusting a field (text, the date field, sliders, the Center
+	// on list) or with the About dialog open; shortcuts with Ctrl / Cmd / Alt are left to the browser.
+	//   ← →  rotate the view around the Sun      ↑ ↓  tilt it          (Shift: bigger steps)
+	//   + −  zoom in / out                        , .  one day back / forward
+	//   I    the centered body's information card (the Sun by default), again to close it
+	//   R    reset the view    Space  play / pause    H  show / hide the controls    Esc  close the card or the controls
+	const KEY_TURN = 3 * DEG, KEY_ZOOM = 1.12;
+	document.addEventListener('keydown', e => {
+		if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
+		const t = e.target, typing = t instanceof Element && t.matches('input, select, textarea, [contenteditable]');
+		if (e.key === 'Escape') {
+			if (typing) return;    // the date field handles its own Escape
+			if (infoBody) { hideInfo(); return; }
+			if (hudOpen()) closeHud();
+			return;
+		}
+		if (typing) return;
+		const big = e.shiftKey ? 4 : 1;
+		let handled = true;
+		switch (e.key) {
+			case 'ArrowLeft': aimView(v => { v.az -= KEY_TURN * big; }); break;
+			case 'ArrowRight': aimView(v => { v.az += KEY_TURN * big; }); break;
+			case 'ArrowUp': aimView(v => { v.el += KEY_TURN * big; }); break;
+			case 'ArrowDown': aimView(v => { v.el -= KEY_TURN * big; }); break;
+			case '+': case '=': aimView(v => { v.zoom *= KEY_ZOOM ** big; }); break;
+			case '-': case '_': aimView(v => { v.zoom /= KEY_ZOOM ** big; }); break;
+			case ',': case '<': stepDays(-1); break;
+			case '.': case '>': stepDays(1); break;
+			case 'i': case 'I': if (infoBody) hideInfo(); else showInfo(state.center || SUN); break;
+			case 'r': case 'R': document.getElementById('reset').click(); break;
+			case 'h': case 'H': if (hudOpen()) closeHud(); else { setHud(true); focusQuiet(dateOut); } break;
+			case ' ':
+				// Space on a button presses that button; elsewhere (the scene, the page) it plays / pauses
+				if (t instanceof Element && t.closest('button, a')) { handled = false; break; }
+				playBtn.click(); break;
+			default: handled = false;
+		}
+		if (handled) e.preventDefault();
 	});
 	function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 })();
