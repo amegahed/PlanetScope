@@ -512,6 +512,22 @@
 		return { ...m, parent, sh, orbitTilt, r0: m.r, d0: m.distance, ...buildMap(SURFACE[m.name]) };
 	});
 
+	// Solid colors for when Shading is off: each planet's own color (its glow, as used for its halo and orbit), and for
+	// moons (which have none) the average color of their surface map
+	function averageColor(alb) {
+		const sum = [0, 0, 0];
+		for (let i = 0; i < alb.length; i += 3) { sum[0] += alb[i]; sum[1] += alb[i + 1]; sum[2] += alb[i + 2]; }
+		const n = alb.length / 3;
+		return `rgb(${sum.map(v => Math.round(v / n * 255)).join(',')})`;
+	}
+	// Fill for the flat look: the same color at FLAT_SHADE of its brightness
+	const FLAT_SHADE = 0.5;
+	const toRGB = c => c[0] === '#' ? [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)) : c.match(/\d+/g).slice(0, 3).map(Number);
+	const shade = c => `rgb(${toRGB(c).map(v => Math.round(v * FLAT_SHADE)).join(',')})`;
+	PLANETS.forEach(p => { p.flat = p.glow; });
+	MOONS.forEach(m => { m.flat = averageColor(m.alb); });
+	for (const b of [...PLANETS, ...MOONS]) b.flatFill = shade(b.flat);    // the Sun's are set where it's defined, below
+
 	// ----- State -----
 	// Respect the OS "reduce motion" setting by starting paused
 	const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -552,6 +568,10 @@
 	const state = { days: nowDays(), spinDays: 0, moonDays: nowDays(), coronaDays: 0,
 		playing: loadFlag('orrery.playing', INITIAL.playing && !reduced), speed: INITIAL.speed,
 		labels: loadFlag('orrery.labels', INITIAL.labels), stars: loadFlag('orrery.stars', INITIAL.stars), constellations: loadFlag('orrery.constellations', INITIAL.constellations),
+		lighting: loadFlag('orrery.lighting', INITIAL.lighting !== false),
+		moons: loadFlag('orrery.moons', INITIAL.moons !== false), comets: loadFlag('orrery.comets', INITIAL.comets !== false),
+		orbits: loadFlag('orrery.orbits', INITIAL.orbits !== false),
+		fov: clamp(loadNumber('orrery.fieldOfView', INITIAL.fieldOfView ?? 45), 0, 90),
 		toScale: loadFlag('orrery.toScale', INITIAL.planetsToScale), trueOrbits: loadFlag('orrery.trueOrbits', INITIAL.trueOrbits),
 		exaggeration: loadNumber('orrery.exaggeration', INITIAL.exaggeration),
 		az: DEFAULT_VIEW.az, el: DEFAULT_VIEW.el, zoom: DEFAULT_VIEW.zoom, hover: null, center: null };
@@ -574,11 +594,16 @@
 	// Height of the site header in CSS pixels; the scene's center is raised by half of it
 	let headerH = 0;
 
-	// Camera distance from the Sun in scene units. Larger = weaker perspective.
-	// With true distances the outer orbits reach much farther out (Pluto ~3x), so the camera backs off by as much, keeping the
-	// far orbits in front of it and undistorted; the scale near the center stays the same (see applyScale)
-	const D_FAR = VIEW.distance * Math.max(1, PLUTO.Rt / PLUTO.Rs);
-	let D = VIEW.distance;
+	// Camera distance from the field of view: the whole (stylized) system, FOV_EXTENT across from the center, spans the
+	// field of view at the normal zoom. Stored as its inverse, invD, so a 0° field of view (camera infinitely far away) is
+	// just invD = 0, a flat orthographic view. With true distances the outer orbits reach much farther out (Pluto ~3x), so
+	// the camera backs off by as much (see applyScale), keeping the far orbits in front of it.
+	const FOV_EXTENT = PLUTO.Rs + VIEW.fitPadding, FAR_RATIO = Math.max(1, PLUTO.Rt / PLUTO.Rs);
+	let invD = 0;
+	function updateCameraDistance() {
+		const fov = clamp(state.fov, 0, 90) * DEG;
+		invD = Math.tan(fov / 2) / FOV_EXTENT / lerp(1, FAR_RATIO, orbitMix);
+	}
 
 	// Match the canvas's backing store to its displayed size so drawing stays sharp on high-DPI screens
 	function resize() {
@@ -612,9 +637,11 @@
 	function proj(x, y, z) {
 		x -= O[0]; y -= O[1]; z -= O[2];
 		const x1 = x * ca - y * sa, y1 = x * sa + y * ca;
-		const depth = D + y1 * ce - z * se;
+		const depth = y1 * ce - z * se;    // relative to the view center: larger = farther away
 		const up = y1 * se + z * ce;
-		const k = D / depth * scale;
+		// Perspective: farther = smaller, by camera distance / its distance from the camera (1 at the view center). Points that
+		// come right up to the camera (very wide fields of view) are held at 20x so nothing blows up or flips behind it.
+		const k = scale / Math.max(1 + depth * invD, 0.05);
 		return { x: cx + x1 * k, y: cy - up * k, k, depth };
 	}
 
@@ -729,6 +756,7 @@
 
 	// The Sun's data plus its screen position/radius (sx, sy, sr), which drawSun fills in for hover/click hit-testing
 	const SUN = { ...SOLAR_DATA.sun, sx: -1e9, sy: -1e9, sr: 0 };
+	SUN.flat = SUN.glow; SUN.flatFill = shade(SUN.glow);    // flat look with Shading off
 	SUN.r0 = SUN.r;
 
 	// Body sizes: stylized, or (To scale) true size relative to the Sun times the exaggeration. Moons sit farther out
@@ -740,7 +768,7 @@
 	// dozens of times smaller, and a straight blend would leave them big until the very end, then collapse)
 	function applyScale() {
 		sizeF = lerp(1, TRUE_ORBITS.sizeFactor, orbitMix);
-		D = lerp(VIEW.distance, D_FAR, orbitMix);
+		updateCameraDistance();
 		SUN.r = SUN.r0 * sizeF;
 		const f = SUN.r / SUN.km * state.exaggeration;
 		const size = (stylized, km) => sizeMix <= 0 ? stylized : sizeMix >= 1 ? km * f : Math.exp(lerp(Math.log(stylized), Math.log(km * f), sizeMix));
@@ -867,12 +895,25 @@
 		ctx.restore();
 	}
 
-	// Sun: a pulsing outer glow (bigger and brighter on hover), corona streamers, the gradient-filled disc, hover outline and label
+	// Sun: a pulsing outer glow (bigger and brighter on hover), corona streamers, the gradient-filled disc, hover outline and label.
+	// With Shading off it's a flat disc of its own color (its glow), like the planets, with no glow, corona or sunspots.
 	function drawSun(t) {
 		const q = proj(0, 0, 0);
 		const r = SUN.r * q.k;
 		const hl = state.hover === SUN;
 		SUN.sx = q.x; SUN.sy = q.y; SUN.sr = r;
+		if (state.lighting) drawSunLit(q, r, hl, t);
+		else drawFlat(SUN, q.x, q.y, r, hl);
+
+		// Same hover outline as the planets: solid, just outside the disk (the flat look shows hover by filling the disc instead)
+		if (hl && state.lighting) {
+			const ow = HL.outlineWidth;
+			ctx.strokeStyle = hexA(SUN.glow, 1); ctx.lineWidth = ow;
+			ctx.beginPath(); ctx.arc(q.x, q.y, r + ow / 2, 0, TAU); ctx.stroke();
+		}
+		if (state.labels || hl) label(SUN.label || SUN.name, q.x, q.y + r + LABEL.sunGap, labelColors[LABEL.sunColor] || labelColors.hover, hl, SUN);
+	}
+	function drawSunLit(q, r, hl, t) {
 		const C = SUN.corona;
 		const pulse = (1 + C.pulse * Math.sin(t * C.pulseRate)) * (hl ? C.hoverScale : 1);
 		let g = ctx.createRadialGradient(q.x, q.y, r * 0.5, q.x, q.y, r * C.radius * pulse);
@@ -883,14 +924,6 @@
 		for (const [at, color] of SUN.disc) g.addColorStop(at, color);
 		ctx.fillStyle = g; ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, TAU); ctx.fill();
 		drawSunspots(q.x, q.y, r);
-
-		// Same hover outline as the planets: solid, just outside the disk
-		if (hl) {
-			const ow = HL.outlineWidth;
-			ctx.strokeStyle = hexA(SUN.glow, 1); ctx.lineWidth = ow;
-			ctx.beginPath(); ctx.arc(q.x, q.y, r + ow / 2, 0, TAU); ctx.stroke();
-		}
-		if (state.labels || hl) label(SUN.label || SUN.name, q.x, q.y + r + LABEL.sunGap, labelColors[LABEL.sunColor] || labelColors.hover, hl, SUN);
 	}
 
 	// Sunspots (SOLAR_DATA.sun.spots): points on the Sun's sphere, turning about its axis (world z) once every rotationDays.
@@ -1064,11 +1097,11 @@
 					if (rho <= RING_MIN || rho >= RING_MAX) continue;
 					const li = lutIndex(rho), op = opv[li >> 2];
 					if (op < 0.005) continue;
-					const bright = sunlit ? sunlitMin + (1 - sunlitMin) * sunAng : unlit + unlitThin * (1 - op);
+					const bright = !state.lighting ? 1 : sunlit ? sunlitMin + (1 - sunlitMin) * sunAng : unlit + unlitThin * (1 - op);    // Shading off: evenly lit
 
 					// Planet's shadow: points on the night side whose distance from the Sun-planet axis is under one radius, with a soft edge
 					const sd = Px * Lx + Py * Ly + Pz * Lz;
-					const shade = sd < 0 ? smooth(1 + shadowSoftness, 1 - shadowSoftness, Math.sqrt(Math.max(0, rho * rho - sd * sd))) : 0;
+					const shade = state.lighting && sd < 0 ? smooth(1 + shadowSoftness, 1 - shadowSoftness, Math.sqrt(Math.max(0, rho * rho - sd * sd))) : 0;
 					const k = bright * (1 - shadow * shade) * 255;
 					const d = s > 0 ? df : db, o = (j * n + i) * 4;
 					d[o] = lut[li + 1] * k; d[o + 1] = lut[li + 2] * k; d[o + 2] = lut[li + 3] * k; d[o + 3] = op * 255;
@@ -1217,10 +1250,12 @@
 		const halo = ctx.createRadialGradient(q.x, q.y, r * 0.9, q.x, q.y, hr);
 		halo.addColorStop(0, hexA(p.glow, hl ? HL.hoverHaloOpacity : HL.haloOpacity)); halo.addColorStop(1, hexA(p.glow, 0));
 		ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(q.x, q.y, hr, 0, TAU); ctx.fill();
-		renderBody(p, q.x, q.y, r, L, planetSpin(p, L), state.spinDays);
+		if (state.lighting) renderBody(p, q.x, q.y, r, L, planetSpin(p, L), state.spinDays);
+		else drawFlat(p, q.x, q.y, r, state.hover === p);
 
-		// Outline appears only while the mouse is over the planet; drawn just outside the disk so it doesn't cover the surface
-		if (state.hover === p) {
+		// Outline appears only while the mouse is over the planet; drawn just outside the disk so it doesn't cover the surface.
+		// The flat look (Shading off) shows hover by filling the disc with its outline color instead.
+		if (state.hover === p && state.lighting) {
 			const ow = HL.outlineWidth;
 			ctx.strokeStyle = hexA(p.glow, 1); ctx.lineWidth = ow;
 			ctx.beginPath(); ctx.arc(q.x, q.y, r + ow / 2, 0, TAU); ctx.stroke();
@@ -1241,7 +1276,20 @@
 		const { th, P } = moonAt(m), q = proj(...P);
 
 		// Tidally locked: the same face always points at its planet
-		renderBody(m, q.x, q.y, Math.max(m.minPixels, m.r * q.k), norm3([-P[0], -P[1], -P[2]]), th + Math.PI, t);
+		const r = Math.max(m.minPixels, m.r * q.k);
+		if (state.lighting) renderBody(m, q.x, q.y, r, norm3([-P[0], -P[1], -P[2]]), th + Math.PI, t);
+		else drawFlat(m, q.x, q.y, r);
+	}
+
+	// Shading off: a flat disc filled with a darker shade of the body's color (b.flatFill), outlined in the color itself (b.flat).
+	// The outline is up to 2px wide, thinner on tiny bodies so it doesn't swallow them. hl = hovered: filled with the outline
+	// color (the outline stays the same width).
+	function drawFlat(b, x, y, r, hl) {
+		const w = Math.min(2, r * 0.4);
+		ctx.fillStyle = hl ? b.flat : b.flatFill;
+		ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+		ctx.strokeStyle = b.flat; ctx.lineWidth = w;
+		ctx.beginPath(); ctx.arc(x, y, Math.max(0, r - w / 2), 0, TAU); ctx.stroke();
 	}
 
 	// Text label with a dark outline so it stays readable over anything
@@ -1322,14 +1370,15 @@
 		}
 		updateCenter(t);
 		for (const p of PLANETS) p.q = proj(p.x, p.y, p.z);
-		PLANETS.forEach(drawOrbit);
-		drawCometTrack();
+		// Orbit lines and trails; with Orbits off, only the hovered planet's (like its label)
+		for (const p of PLANETS) if (state.orbits || state.hover === p) drawOrbit(p);
+		if (state.comets && state.orbits) drawCometTrack();
 
 		// Sun, planets, moons and asteroid belt rocks are drawn far-to-near so nearer things correctly overlap farther ones
 		const bodies = [{ depth: proj(0, 0, 0).depth, draw: () => drawSun(t) }];
 		for (const p of PLANETS) bodies.push({ depth: p.q.depth, draw: () => drawPlanet(p, t) });
-		for (const m of MOONS) bodies.push({ depth: proj(...moonAt(m).P).depth, draw: () => drawMoon(m, t) });
-		const cb = cometBody();
+		if (state.moons) for (const m of MOONS) bodies.push({ depth: proj(...moonAt(m).P).depth, draw: () => drawMoon(m, t) });
+		const cb = state.comets ? cometBody() : null;    // hidden comets keep moving; they reappear wherever they've got to
 		if (cb) bodies.push(cb);
 		const rocks = beltRocks();
 		let ri = 0;
@@ -1644,6 +1693,27 @@
 	const constBtn = document.getElementById('constellations');
 	constBtn.setAttribute('aria-pressed', state.constellations);
 	constBtn.addEventListener('click', () => { state.constellations = !state.constellations; saveFlag('orrery.constellations', state.constellations); constBtn.setAttribute('aria-pressed', state.constellations); });
+	// Shading toggle (id "lighting"): sunlit, shaded planets and moons, or flat discs of solid color (remembered like the others)
+	// Moons, Comets and Orbits toggles (remembered like the others)
+	for (const [id, key] of [['moons', 'moons'], ['comets', 'comets'], ['orbits', 'orbits']]) {
+		const btn = document.getElementById(id);
+		btn.setAttribute('aria-pressed', state[key]);
+		btn.addEventListener('click', () => { state[key] = !state[key]; saveFlag('orrery.' + key, state[key]); btn.setAttribute('aria-pressed', state[key]); });
+	}
+
+	const lightBtn = document.getElementById('lighting');
+	lightBtn.setAttribute('aria-pressed', state.lighting);
+	lightBtn.addEventListener('click', () => { state.lighting = !state.lighting; saveFlag('orrery.lighting', state.lighting); lightBtn.setAttribute('aria-pressed', state.lighting); });
+
+	// Field of view slider (0-90°; 0 = flat, orthographic): sets the camera distance, remembered like the other settings
+	const fovIn = document.getElementById('fov'), fovOut = document.getElementById('fovOut');
+	function syncFov() { fovIn.value = state.fov; fovOut.textContent = `${Math.round(state.fov)}°`; updateCameraDistance(); }
+	fovIn.addEventListener('input', () => {
+		state.fov = +fovIn.value;
+		try { localStorage.setItem('orrery.fieldOfView', state.fov); } catch (err) { /* storage unavailable */ }
+		syncFov();
+	});
+	syncFov();
 	document.getElementById('today').addEventListener('click', () => { state.days = state.moonDays = nowDays(); });
 	document.getElementById('reset').addEventListener('click', () => { Object.assign(state, DEFAULT_VIEW); setCenter(START_CENTER); });
 
@@ -1821,39 +1891,53 @@
 	});
 
 	// With a mouse: pointing at the Controls button opens the panel, and it closes again once the pointer has been outside
-	// the cards for controls.hoverCloseDelay ms. It stays open while a control is in use: during a drag that started in the
-	// panel (e.g. a slider), while the date field is being edited, and while the Center on dropdown list is open (the list
-	// isn't part of the page, so the pointer looks like it left; the page gets no pointer events while it's open, so the next
-	// one means it has closed). Then it closes if the pointer is outside.
+	// the cards for controls.hoverCloseDelay ms. "Outside" means outside the box around all the cards, gaps included: the
+	// gaps let the mouse through to the scene, and the Controls button sits under the middle one, so a pointer resting there
+	// would otherwise close the panel, see the button reappear under it, reopen it, and loop. The position is checked again
+	// when the delay is up (the cards may still have been sliding into place when it started).
+	// It stays open while a control is in use: during a drag that started in the panel (e.g. a slider), while the date field
+	// is being edited, and while the Center on dropdown list is open (the list isn't part of the page, so the pointer looks
+	// like it left; the page gets no pointer events while it's open, so the next one means it has closed).
 	if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
-		const region = [showBtn, ...panel.querySelectorAll('.card')];
-		let inside = false, pressed = false, listOpen = false, closeTimer = 0;
+		let px = -1, py = -1, pressed = false, listOpen = false, closeTimer = 0;
+		const cards = [...panel.querySelectorAll('.card')];
+		function pointerInside() {
+			if (px < 0) return false;    // pointer outside the window
+			const r = showBtn.getBoundingClientRect();
+			if (!showBtn.classList.contains('away') && px >= r.left && px <= r.right && py >= r.top && py <= r.bottom) return true;
+			let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+			for (const c of cards) {
+				const cr = c.getBoundingClientRect();
+				x0 = Math.min(x0, cr.left); y0 = Math.min(y0, cr.top); x1 = Math.max(x1, cr.right); y1 = Math.max(y1, cr.bottom);
+			}
+			return px >= x0 && px <= x1 && py >= y0 && py <= y1;
+		}
 		const busy = () => pressed || listOpen || document.activeElement === dateIn;
 		const cancelClose = () => { clearTimeout(closeTimer); closeTimer = 0; };
 		function scheduleClose() {
-			cancelClose();
+			if (closeTimer) return;
 			closeTimer = setTimeout(() => {
 				closeTimer = 0;
-				if (!inside && !busy()) closeHud();
+				if (!hudOpen()) return;
+				if (pointerInside() || busy()) return;    // checked again now the cards are in place
+				closeHud();
 			}, CTRL.hoverCloseDelay);
 		}
-		for (const el of region) {
-			el.addEventListener('pointerenter', e => {
-				if (e.pointerType !== 'mouse') return;
-				inside = true; cancelClose();
-				if (el === showBtn && !hudOpen()) setHud(true);
-			});
-			el.addEventListener('pointerleave', e => {
-				if (e.pointerType !== 'mouse') return;
-				inside = false; scheduleClose();
-			});
+		function track(e) {
+			if (e.pointerType !== 'mouse') return;
+			px = e.clientX; py = e.clientY;
+			if (!hudOpen()) return;
+			if (pointerInside()) cancelClose(); else scheduleClose();
 		}
+		showBtn.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse' && !hudOpen()) setHud(true); });
+		window.addEventListener('pointermove', track);
+		document.addEventListener('pointerout', e => { if (!e.relatedTarget && e.pointerType === 'mouse') { px = py = -1; if (hudOpen()) scheduleClose(); } });    // left the window
 		panel.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') pressed = true; });
-		const released = () => { if (pressed) { pressed = false; if (!inside) scheduleClose(); } };
+		const released = () => { if (pressed) { pressed = false; if (!pointerInside()) scheduleClose(); } };
 		window.addEventListener('pointerup', released);
-		panel.addEventListener('focusout', () => { if (!inside) scheduleClose(); });    // e.g. the date field was closed
+		panel.addEventListener('focusout', () => { if (!pointerInside()) scheduleClose(); });    // e.g. the date field was closed
 		centerSel.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') listOpen = true; });
-		const listClosed = () => { if (listOpen) { listOpen = false; if (!inside) scheduleClose(); } };
+		const listClosed = () => { if (listOpen) { listOpen = false; if (!pointerInside()) scheduleClose(); } };
 		centerSel.addEventListener('change', listClosed);
 		// A button released over the dropdown list never reaches the page, so a move with no button held also ends a press
 		window.addEventListener('pointermove', e => { if (e.buttons === 0) { released(); listClosed(); } });

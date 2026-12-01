@@ -10,12 +10,11 @@ const SOLAR_DATA = (() => {
 		// Starting view ("Reset view" returns here): azimuth = rotation around the Sun (degrees),
 		// tilt = how far above the orbital plane the camera looks down from (degrees; 0 = edge-on, 90 = straight down, negative = from below),
 		// zoom = multiplier on the fit-to-screen scale (1 = whole system fits, lower = farther out).
-		// distance = camera distance from the Sun in scene units (Pluto's orbit is 620); smaller = stronger perspective, wider field of view.
+		// (How strong the perspective is comes from the field of view slider; its starting value is initial.fieldOfView.)
 		// minZoom / maxZoom = zoom limits for the wheel, trackpad and pinch.
 		// minTilt / maxTilt = how far dragging can tilt the camera below / above the orbital plane (degrees; keep inside -90..90).
 		view: {
 			azimuth: 30, tilt: 25, zoom: 1,
-			distance: 2000,
 			minZoom: 0.5, maxZoom: 10,
 			minTilt: -90, maxTilt: 90,
 			// Fitting the system to the screen: fitPadding = extra room past Pluto's orbit (scene units);
@@ -42,15 +41,23 @@ const SOLAR_DATA = (() => {
 		},
 
 		// Starting state of the controls, used on a first visit. Choices a visitor makes with the play button, Labels, Stars,
-		// Orbits to scale, Planets to scale and the size exaggeration slider are remembered in their browser and win over these.
+		// Constellations, Moons, Comets, Orbits, Shading, the field of view slider, Orbits to scale, Planets to scale and the size
+		// exaggeration slider are remembered in their browser and win over these.
 		// playing = animation running (on a first visit, visitors whose system asks for reduced motion start paused);
 		// speed = simulated days per real second (between controls.minSpeed and maxSpeed; not remembered);
-		// labels / stars / constellations = planet labels / background stars / constellation lines and names shown; center = body the view is centered on ('Sun' or a planet's
-		// name; Reset view returns to it; not remembered); trueOrbits / planetsToScale = the Scaling toggles;
+		// labels / stars / constellations = planet labels / background stars / constellation lines and names shown;
+		// moons / comets = the moons and the occasional comet shown; orbits = the planets' orbit lines and trails shown (a
+		// hovered planet's orbit shows either way);
+		// lighting = the Shading button: the Sun, planets and moons lit and shaded (true) or drawn as flat outlined discs (false);
+		// center = body the view is centered on ('Sun' or a planet's name; Reset view returns to it; not remembered);
+		// fieldOfView = how wide the camera's view is (degrees, 0-90): the angle the whole solar system spans at the normal zoom.
+		// Wider brings the camera closer for stronger perspective; 0 is a flat (orthographic) view where size doesn't change
+		// with distance; 36 matches the original look. trueOrbits / planetsToScale = the Scale card's toggles;
 		// exaggeration = size exaggeration (between scale.minExaggeration and maxExaggeration).
 		initial: {
 			playing: true, speed: 7,
-			labels: true, stars: true, constellations: false, center: 'Sun',
+			labels: true, stars: true, constellations: false, moons: true, comets: true, orbits: true,
+			center: 'Sun', fieldOfView: 45, lighting: true,
 			trueOrbits: false, planetsToScale: false, exaggeration: 5,
 		},
 
@@ -334,7 +341,7 @@ const SOLAR_DATA = (() => {
 			minAU: 2.5, maxAU: 4.0,
 			thickness: 5,
 			minSize: 0.5, maxSize: 2,
-			minOpacity: 0.25, maxOpacity: 0.75,
+			minOpacity: 0.25, maxOpacity: 1,
 			color: [196, 182, 160],
 		},
 

@@ -205,7 +205,7 @@ body {
 }
 
 /* ----- Controls panel -----
-   Three cards (Animation, Viewing, Scaling) that slide up together from the bottom center over the scene (main.js toggles
+   Four cards (Time, View, Scale, Display) that slide up together from the bottom center over the scene (main.js toggles
    .open on the panel). Side by side on wide screens, wrapping onto more rows on narrower ones. Each card has the same
    background, blur and border as the site header, so it follows the light / dark theme. The panel itself is transparent and
    lets clicks and drags in the gaps between the cards through to the scene. The Controls button at the bottom center opens it;
@@ -232,7 +232,10 @@ body {
 	box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
 }
 .orrery .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 34px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
-.orrery .card-title { margin: 0; font: 700 0.8rem var(--font-body); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
+.orrery .card-title { margin: 0; font: 700 0.8rem var(--font-body); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted);
+	display: flex; align-items: center; gap: 8px; }
+/* Font Awesome icon before each card title (inline SVG in index.html), in the primary color */
+.orrery .card-icon { width: 14px; height: 14px; flex: none; color: var(--primary); }
 .orrery .row { display: flex; gap: 8px; }
 .orrery .row > button { flex: 1; }
 
@@ -248,17 +251,22 @@ body {
 
 /* Labeled fields (Speed, Center on): a small muted heading with the value on the right, the control full width below */
 .orrery .field { display: flex; flex-direction: column; gap: 8px; margin: 0; }
-.orrery .field-head { display: flex; justify-content: space-between; align-items: baseline; font: 0.8rem var(--font-body); color: var(--text-muted); }
-.orrery .field-head output { font: 500 0.85rem var(--font-body); color: var(--text); font-variant-numeric: tabular-nums; }
+.orrery .field-head { display: flex; justify-content: space-between; align-items: baseline; font: 0.95rem var(--font-body); color: var(--text-muted); }    /* same size as the buttons */
+.orrery .field-head output { font: 500 0.95rem var(--font-body); color: var(--text); font-variant-numeric: tabular-nums; }
 .orrery input[type="range"] { width: 100%; accent-color: var(--primary); margin: 0; }
 /* Size exaggeration is only active while Planets to scale is on */
 .orrery .field:has(input:disabled) { opacity: 0.45; }
 .orrery input[type="range"]:disabled { cursor: not-allowed; }
 .orrery .field select {
-	width: 100%; font: 600 0.95rem/1.2 var(--font-body); color: var(--primary); background: transparent;
-	border: 1px solid var(--border); border-radius: 10px; padding: 0.5rem 0.7rem; cursor: pointer; margin: 0;
+	width: 100%; font: 600 0.95rem/1.2 var(--font-body); color: var(--primary); background-color: transparent;
+	border: 1px solid var(--border); border-radius: 10px; padding: 0.5rem 2.2rem 0.5rem 0.7rem; cursor: pointer; margin: 0;
+	/* Own down arrow instead of the browser's (whose position can't be set), 12px in from the right border, in the primary color */
+	-webkit-appearance: none; appearance: none;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%237f9bff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+	background-repeat: no-repeat; background-position: right 12px center; background-size: 12px 8px;
 }
-.orrery .field select:hover { background: var(--bg-alt); }
+:root[data-theme="light"] .orrery .field select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%233d5cc4' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.orrery .field select:hover { background-color: var(--bg-alt); }
 .orrery .field option { color: var(--text); background: var(--bg); }
 
 /* The date: a button showing the simulated date; clicked, it becomes a date field of the same size (main.js swaps them) */
@@ -305,6 +313,11 @@ body {
 
 @media (max-width: 560px) {
 	.orrery .orrery-title { top: 14px; }
+}
+/* Too narrow for all four cards in a row (4 x 252px + gaps + margins), but wider than a phone: two rows of two, centered,
+   rather than three and one */
+@media (min-width: 561px) and (max-width: 1079px) {
+	.orrery .panel { width: calc(2 * 252px + 12px); margin-inline: auto; }
 }
 /* Touch screens: the panel takes touches itself, so it can scroll when the cards don't fit (Safari on iPhone won't scroll
    an element that lets touches through, even when the touch lands on a card inside it). Its gaps are too narrow to matter. */
