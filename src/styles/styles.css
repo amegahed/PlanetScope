@@ -47,6 +47,11 @@ html, body {
 	height: 100%;
 	margin: 0;
 	padding: 0;
+	-webkit-text-size-adjust: 100%;    /* keep text its set size when a phone turns sideways */
+}
+/* On phones the visible height changes as the browser's bars slide in and out; dvh follows it */
+@supports (height: 100dvh) {
+	body { height: 100dvh; }
 }
 
 /* Header on top, the solar system fills the rest of the window */
@@ -68,6 +73,8 @@ body {
 	justify-content: space-between;
 	gap: 16px;
 	padding: 5px 10px;
+	/* clear the notch / camera cutout and rounded corners (the page reaches under them: viewport-fit=cover) */
+	padding: max(5px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 5px max(10px, env(safe-area-inset-left));
 	background: color-mix(in srgb, var(--bg) 85%, transparent);
 	border-bottom: 1px solid var(--border);
 	backdrop-filter: saturate(1.6) blur(12px);
@@ -204,7 +211,9 @@ body {
    lets clicks and drags in the gaps between the cards through to the scene. The Controls button at the bottom center opens it;
    it closes by itself (see main.js). */
 .orrery .panel {
-	position: absolute; bottom: 18px; left: 12px; right: 12px; z-index: 2; max-height: calc(100% - 30px);
+	position: absolute; z-index: 2; max-height: calc(100% - 30px - env(safe-area-inset-bottom));
+	/* above the home bar and clear of the notch when sideways */
+	bottom: calc(18px + env(safe-area-inset-bottom)); left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right));
 	overflow-y: auto; overscroll-behavior: contain; pointer-events: none;
 	display: flex; flex-wrap: wrap; justify-content: center; align-items: stretch; gap: 12px;    /* centered across the bottom; cards in a row share a height; the panel is only as tall as its cards (it sits on the bottom edge), so it scrolls from the top when it's taller than the view */
 	transform: translateY(calc(100% + 30px)); visibility: hidden;
@@ -264,7 +273,7 @@ body {
 .orrery .date-edit input[type="date"] { border-color: var(--border); background: var(--bg-alt); min-width: 0; }
 
 /* Information card: shown at the top right when a body without a url is clicked (main.js, showInfo) */
-.orrery .info-card { position: absolute; top: 12px; right: 12px; z-index: 3; width: 340px; max-width: calc(100% - 24px); max-height: calc(100% - 24px); overflow-y: auto; gap: 10px; }
+.orrery .info-card { position: absolute; top: 12px; right: max(12px, env(safe-area-inset-right)); z-index: 3; width: 340px; max-width: calc(100% - 24px); max-height: calc(100% - 24px); overflow-y: auto; gap: 10px; }
 .orrery .info-card .card-head { height: auto; }
 .orrery .info-name { margin: 0; font: 700 1.25rem var(--font-body); }    /* colored with the body's glow color */
 .orrery .info-close {
@@ -280,7 +289,7 @@ body {
 
 /* Controls button: bottom center, with the panel's background so it reads over the scene in both themes; hidden while the panel is open */
 .orrery .show-hud {
-	position: absolute; left: 50%; transform: translateX(-50%); bottom: 18px; z-index: 1; white-space: nowrap;
+	position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 1; white-space: nowrap;
 	display: inline-flex; align-items: center; gap: 8px;
 	background: color-mix(in srgb, var(--bg) 85%, transparent); border: 1px solid var(--border);
 	backdrop-filter: saturate(1.6) blur(12px); -webkit-backdrop-filter: saturate(1.6) blur(12px);
@@ -288,11 +297,19 @@ body {
 .orrery .show-hud.away { opacity: 0; pointer-events: none; }
 .orrery.hud-ready .show-hud { transition: opacity 0.2s ease; }
 
+/* Taps: no double-tap-to-zoom delay on the controls, and no grey flash on iPhones (the buttons have their own hover / pressed looks) */
+.orrery button, .orrery select, .orrery input, .icon-button, .site-header a { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+
 .orrery button:focus-visible, .orrery input:focus-visible, .orrery select:focus-visible, .orrery canvas:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .orrery canvas:focus-visible { outline-offset: -2px; }
 
 @media (max-width: 560px) {
 	.orrery .orrery-title { top: 14px; }
+}
+/* Touch screens: the panel takes touches itself, so it can scroll when the cards don't fit (Safari on iPhone won't scroll
+   an element that lets touches through, even when the touch lands on a card inside it). Its gaps are too narrow to matter. */
+@media (hover: none) and (pointer: coarse) {
+	.orrery .panel { pointer-events: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
 	.orrery.hud-ready .panel, .orrery.hud-ready .panel.open, .orrery.hud-ready .show-hud { transition: none; }

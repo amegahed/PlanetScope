@@ -8,8 +8,13 @@
 		try { return localStorage.getItem(KEY); } catch (e) { return null; }
 	}
 
+	// The phone's status bar / browser bar takes the page's background color (--bg in styles.css)
+	const BAR_COLORS = { dark: '#0e1320', light: '#f6f7fb' };
+
 	function apply(theme) {
 		root.dataset.theme = theme;
+		const meta = document.querySelector('meta[name="theme-color"]');
+		if (meta) meta.setAttribute('content', BAR_COLORS[theme]);
 		const btn = document.getElementById('themeToggle');
 		if (btn) {
 			const next = theme === 'dark' ? 'light' : 'dark';

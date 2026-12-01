@@ -1817,7 +1817,7 @@
 
 	// A tap or click on the scene outside the cards closes the panel
 	stage.addEventListener('pointerdown', e => {
-		if (hudOpen() && !e.target.closest('.card, .show-hud')) closeHud();
+		if (hudOpen() && !e.target.closest('.panel, .card, .show-hud')) closeHud();    // the panel itself takes touches on touch screens (styles.css)
 	});
 
 	// With a mouse: pointing at the Controls button opens the panel, and it closes again once the pointer has been outside
