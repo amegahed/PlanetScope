@@ -171,6 +171,9 @@ a.icon-button { text-decoration: none; }    /* the GitHub link uses the icon but
 .about-foot { margin: 16px 0 0; padding-top: 12px; border-top: 1px solid var(--border); font-size: 0.85rem; color: var(--text-muted); }
 .about-close:focus-visible, .about-dialog a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
+/* Hidden sprite of button icons (index.html); each button shows one with <svg><use href="#fa-..."> */
+.icon-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+
 /* Solar system (orrery) filling the home page's main area, between the header and footer. */
 .orrery-main,
 .orrery-page {
@@ -284,6 +287,10 @@ a.icon-button { text-decoration: none; }    /* the GitHub link uses the icon but
 	border: 0; border-radius: 999px; padding: 0.6rem 0.9rem; cursor: pointer; margin: 0;
 }
 .orrery .panel .row > button, .orrery .card > button { background: color-mix(in srgb, var(--primary) 8%, transparent); }
+/* Button icons: before the label, in the button's color; buttons in pairs get less side padding so icon and label fit */
+.orrery .panel button:has(.btn-icon) { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.orrery .btn-icon { width: 14px; height: 14px; flex: none; }
+.orrery .panel .row > button { padding-inline: 0.5rem; white-space: nowrap; }
 .orrery .panel button:hover, .orrery .show-hud:hover { background: var(--bg-alt); color: var(--secondary-text); }
 .orrery .panel button[aria-pressed="true"] { background: color-mix(in srgb, var(--primary) 22%, transparent); }
 

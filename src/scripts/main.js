@@ -1575,7 +1575,13 @@
 	// ----- Controls -----
 	// Play / Pause button
 	const playBtn = document.getElementById('play');
-	const syncPlay = () => { playBtn.textContent = state.playing ? 'Pause' : 'Play'; playBtn.setAttribute('aria-pressed', state.playing); };
+	// The button shows what a click will do: Pause (with the pause icon) while playing, Play while paused
+	const playLabel = playBtn.querySelector('.btn-label'), playIcon = playBtn.querySelector('use');
+	const syncPlay = () => {
+		playLabel.textContent = state.playing ? 'Pause' : 'Play';
+		playIcon.setAttribute('href', state.playing ? '#fa-pause' : '#fa-play');
+		playBtn.setAttribute('aria-pressed', state.playing);
+	};
 	syncPlay();
 	playBtn.addEventListener('click', () => { state.playing = !state.playing; saveFlag('orrery.playing', state.playing); syncPlay(); });
 
