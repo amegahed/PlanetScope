@@ -64,12 +64,18 @@ const endPointer = e => {
 	pointers.delete(e.pointerId);
 	if (pointers.size < 2) pinch0 = null;
 
-	// A click (not a drag) on a body opens its page in the same tab
+	// A click (not a drag) on a body opens its page in the same tab if it has one (url), or else centers the view on it (on its
+	// planet, for a moon), or, if the view is already centered there, opens its information card. A click on empty space
+	// closes the card.
 	if (drag && !drag.moved && e.type === 'pointerup') {
 		const h = pick(e.offsetX, e.offsetY);
-		if (h && h.url) window.location.href = h.url;
-		else if (h) showInfo(h);
-		else hideInfo();    // a click on empty space closes the card
+		if (!h) hideInfo();
+		else if (h.url) window.location.href = h.url;
+		else {
+			const target = h.parent || h, body = target === SUN ? null : target;
+			if (body === state.center) showInfo(h);    // already centered there: the click opens its card instead
+			else setCenter(body);
+		}
 	}
 	if (pointers.size === 0) { drag = null; canvas.classList.remove('dragging'); }
 };

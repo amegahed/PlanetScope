@@ -91,17 +91,28 @@ test('keyboard: arrows turn the view, I shows the centered body, Escape closes i
 	await page.waitFor("document.getElementById('info').hidden");
 });
 
-test('clicking a planet or a moon opens its information card', async () => {
+test('clicking a body centers on it, and clicking it again opens its information card', async () => {
 	await fresh();
 	const [sx, sy] = await onScreen(planet('Saturn'));
 	await page.click(sx, sy);
+	await page.waitFor("document.getElementById('centerOn').value === 'Saturn'");
+	assert.equal(await page.eval("document.getElementById('info').hidden"), true);
+	await page.waitFor(`(() => { const s = ${planet('Saturn')}, r = document.getElementById('sky').getBoundingClientRect(); return Math.abs(s.sx - r.width / 2) < 2; })()`);
+	const [cx, cy] = await onScreen(planet('Saturn'));
+	await page.click(cx, cy);    // Saturn is now the center: clicking it again opens its card
 	await page.waitFor("!document.getElementById('info').hidden && document.getElementById('infoName').textContent === 'Saturn'");
 	await page.eval("{ const s = document.getElementById('centerOn'); s.value = 'Jupiter'; s.dispatchEvent(new Event('change')); } state.zoom = 8; 1");
 	await page.waitFor(`(() => { const j = ${planet('Jupiter')}, r = document.getElementById('sky').getBoundingClientRect(); return Math.abs(j.sx - r.width / 2) < 2; })()`);
-	await page.eval('new Promise(r => setTimeout(r, 200))');
+	await page.eval('new Promise(r => setTimeout(r, 500))');
 	const [ix, iy] = await onScreen("MOONS.find(m => m.name === 'Io')");
-	await page.click(ix, iy);
+	await page.click(ix, iy);    // a moon of the centered planet: its card
 	await page.waitFor("document.getElementById('infoName').textContent === 'Io' && document.getElementById('infoType').textContent === 'Moon of Jupiter'");
+	assert.equal(await page.eval("document.getElementById('centerOn').value"), 'Jupiter');    // a moon centers on its planet
+	await page.key('Escape', { keyCode: 27 });
+	await page.waitFor("document.getElementById('info').hidden");
+	const [jx, jy] = await onScreen(planet('Jupiter'));
+	await page.click(jx, jy);    // a single click on the body already centered opens its card
+	await page.waitFor("!document.getElementById('info').hidden && document.getElementById('infoName').textContent === 'Jupiter'");
 });
 
 test('a shared link restores the view without changing saved settings', async () => {
