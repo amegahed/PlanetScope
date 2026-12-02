@@ -28,19 +28,31 @@ function stepGlide(now) {
 
 // Keyboard turns, tilts and zooms, and Reset view, glide the camera to its new angle and zoom instead of snapping: each
 // frame the view closes a share of the gap to viewTarget (most of it within a quarter second), zoom in proportion. Held
-// keys keep moving the target, so the view turns steadily. Dragging, scrolling or pinching cancels it. Instant with
-// reduced motion.
+// keys keep moving the target, so the view turns steadily. Given a duration (seconds), the glide instead eases in and out
+// over that time, as Reset view does to match the change of center (CENTER_GLIDE). Dragging, scrolling or pinching
+// cancels it. Instant with reduced motion.
 let viewTarget = null;
-function aimView(change) {
+function aimView(change, duration) {
 	const t = viewTarget || { az: state.az, el: state.el, zoom: state.zoom };
 	change(t);
 	t.el = clamp(t.el, TILT_MIN, TILT_MAX); t.zoom = clamp(t.zoom, zoomMin(), zoomMax());
-	if (reduced) { Object.assign(state, { az: t.az, el: t.el, zoom: t.zoom }); viewTarget = null; }
-	else viewTarget = t;
+	if (reduced) { Object.assign(state, { az: t.az, el: t.el, zoom: t.zoom }); viewTarget = null; return; }
+	if (duration) { t.from = { az: state.az, el: state.el, zoom: state.zoom }; t.t0 = performance.now() / 1000; t.duration = duration; }
+	else t.from = null;    // a key pressed during a timed glide eases from where the view is
+	viewTarget = t;
 }
 function stepView(dt) {
 	if (!viewTarget) return;
-	const t = viewTarget, k = 1 - Math.exp(-dt * 12);
+	const t = viewTarget;
+	if (t.from) {
+		const u = clamp((performance.now() / 1000 - t.t0) / t.duration, 0, 1), e = u * u * (3 - 2 * u), f = t.from;
+		state.az = f.az + (t.az - f.az) * e;
+		state.el = f.el + (t.el - f.el) * e;
+		state.zoom = Math.exp(Math.log(f.zoom) + (Math.log(t.zoom) - Math.log(f.zoom)) * e);
+		if (u >= 1) viewTarget = null;
+		return;
+	}
+	const k = 1 - Math.exp(-dt * 12);
 	state.az += (t.az - state.az) * k;
 	state.el += (t.el - state.el) * k;
 	state.zoom = Math.exp(Math.log(state.zoom) + (Math.log(t.zoom) - Math.log(state.zoom)) * k);

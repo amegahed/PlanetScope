@@ -183,12 +183,13 @@ for (const [id, n] of [['stepBack', -1], ['stepForward', 1]]) {
 	for (const ev of ['pointerup', 'pointerleave', 'pointercancel', 'blur']) btn.addEventListener(ev, stop);
 	btn.addEventListener('click', e => { if (e.detail === 0) stepDays(n); });    // keyboard (pointer presses already stepped)
 }
-// Reset view glides back to the starting angle and zoom (turning the short way round) and recenters
+// Reset view glides back to the starting angle and zoom (turning the short way round) and recenters, all over
+// CENTER_GLIDE seconds, as long as clicking a body takes to center on it
 document.getElementById('reset').addEventListener('click', () => {
 	aimView(t => {
 		const turn = ((DEFAULT_VIEW.az - t.az) % TAU + TAU + Math.PI) % TAU - Math.PI;
 		t.az += turn; t.el = DEFAULT_VIEW.el; t.zoom = DEFAULT_VIEW.zoom;
-	});
+	}, CENTER_GLIDE);
 	setCenter(START_CENTER);
 });
 

@@ -94,9 +94,9 @@ document.getElementById('shareView')?.addEventListener('click', async () => {
 // for it: the camera, center and field of view, the scale and display options and the theme. The time is left alone: the
 // date, speed, play / pause and Reverse, and their saved settings (TIME_KEYS). It works in place, without reloading the
 // page, so the browser stays in full screen (a reload would leave it, and only a click can enter it again). The view glides
-// back: the camera and center as Reset view does, the scale options with their usual transitions and the field of view
-// over FOV_GLIDE seconds. The display options and theme switch at once.
-const FOV_GLIDE = 0.6, TIME_KEYS = ['orrery.speed', 'orrery.playing'];
+// back: the camera, center and field of view together over CENTER_GLIDE seconds (as Reset view does, and as long as
+// clicking a body takes to center on it), the scale options with their usual transitions. The display options and theme switch at once.
+const FOV_GLIDE = CENTER_GLIDE, TIME_KEYS = ['orrery.speed', 'orrery.playing'];
 let fovGlide = 0;
 function glideFov(to) {
 	cancelAnimationFrame(fovGlide);
