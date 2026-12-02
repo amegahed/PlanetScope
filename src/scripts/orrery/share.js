@@ -88,3 +88,13 @@ document.getElementById('shareView').addEventListener('click', async () => {
 	try { await navigator.clipboard.writeText(url); showToast('Link to this view copied'); }
 	catch (err) { window.prompt('Copy this link to share the view:', url); }
 });
+
+// Reset button (header): forgets every saved setting (the orrery.* options and the theme) and reloads without any link in
+// the address, so the page starts over from its first-visit defaults (SOLAR_DATA.initial)
+document.getElementById('resetAll').addEventListener('click', () => {
+	try {
+		for (const key of Object.keys(localStorage)) if (key.startsWith('orrery.') || key.startsWith('planetscope-')) localStorage.removeItem(key);
+	} catch (err) { /* storage unavailable: nothing saved to clear */ }
+	history.replaceState(null, '', location.pathname + location.search);
+	location.reload();
+});
