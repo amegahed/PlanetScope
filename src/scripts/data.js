@@ -109,12 +109,12 @@ const SOLAR_DATA = (() => {
 		// Colors follow the light / dark theme: colorVar / hoverColorVar = CSS variables for the normal / hovered color,
 		// with color / hoverColor used if they're missing; sunColor = which one the Sun's label uses ('normal' or 'hover').
 		// matchControls = take the font size and family from the control buttons so they match (size / family are the fallbacks;
-		// false = always use size / family); weight = font weight.
+		// 'size' = take only the size, and use family; false = always use size / family); weight = font weight.
 		// hitPadX / hitPadY = clickable area around the text (pixels: extra left and right / half-height)
 		labels: {
 			gap: 14, sunGap: 16,
 			colorVar: '--scene-label', hoverColorVar: '--scene-label-hover', color: '#7f9bff', hoverColor: '#ff8a3d', sunColor: 'hover',
-			matchControls: true, size: 14, family: 'system-ui, sans-serif', weight: 500,
+			matchControls: 'size', size: 14, family: "'Orbitron', system-ui, sans-serif", weight: 700,    // Orbitron, like the brand name
 			hitPadX: 4, hitPadY: 10,
 		},
 

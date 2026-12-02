@@ -331,7 +331,7 @@ a.icon-button {
 	backdrop-filter: saturate(1.6) blur(12px);
 	-webkit-backdrop-filter: saturate(1.6) blur(12px);
 	color: var(--text);
-	font: 500 0.9rem var(--font-body);
+	font: 700 0.8rem var(--font-brand);
 	box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
 	animation: about-in 0.2s ease-out;
 }
@@ -716,7 +716,7 @@ a.icon-button {
 
 .orrery .card-title {
 	margin: 0;
-	font: 700 0.8rem var(--font-body);
+	font: 700 0.75rem var(--font-brand);
 	letter-spacing: 0.08em;
 	text-transform: uppercase;
 	color: var(--text-muted);
@@ -744,8 +744,8 @@ a.icon-button {
 /* Like the header's icon buttons: no border, primary text, a soft background and secondary text on hover */
 .orrery .panel button,
 .orrery .show-hud {
-	font: 600 0.95rem/1 var(--font-body);
-	/* same as the header links */
+	font: 700 0.85rem/1 var(--font-brand);
+	/* Orbitron, like the brand name (its one weight is 700); the planet labels use the same size */
 	color: var(--primary);
 	background: transparent;
 	border: 0;
@@ -806,13 +806,13 @@ a.icon-button {
 	display: flex;
 	justify-content: space-between;
 	align-items: baseline;
-	font: 0.95rem var(--font-body);
+	font: 700 0.85rem var(--font-brand);
 	color: var(--text-muted);
 }
 
 /* same size as the buttons */
 .orrery .field-head output {
-	font: 500 0.95rem var(--font-body);
+	font: 700 0.85rem var(--font-brand);
 	color: var(--text);
 	font-variant-numeric: tabular-nums;
 }
@@ -834,7 +834,7 @@ a.icon-button {
 
 .orrery .field select {
 	width: 100%;
-	font: 600 0.95rem/1.2 var(--font-body);
+	font: 700 0.85rem/1.2 var(--font-brand);
 	color: var(--primary);
 	background-color: transparent;
 	border: 1px solid var(--border);
@@ -901,7 +901,7 @@ a.icon-button {
 
 .orrery .panel button.date,
 .orrery .date-edit input[type="date"] {
-	font: 600 1.35rem/1.2 var(--font-body);
+	font: 700 1.2rem/1.2 var(--font-brand);
 	color: var(--text);
 	font-variant-numeric: tabular-nums;
 	text-align: center;
@@ -961,7 +961,7 @@ a.icon-button {
 
 .orrery .info-name {
 	margin: 0;
-	font: 700 1.25rem var(--font-body);
+	font: 700 1.2rem var(--font-brand);
 }
 
 /* colored with the body's glow color */

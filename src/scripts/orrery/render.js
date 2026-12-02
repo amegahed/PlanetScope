@@ -283,7 +283,7 @@ function render(t) {
 	if (sizeRef && LABEL.matchControls) {
 		const bs = getComputedStyle(sizeRef);
 		labelSize = parseFloat(bs.fontSize) || labelSize;
-		labelFamily = bs.fontFamily || labelFamily;
+		if (LABEL.matchControls !== 'size') labelFamily = bs.fontFamily || labelFamily;    // 'size': keep labels.family
 	}
 	if (state.constellations) drawConstellations();
 	if (state.stars) drawStars(t);
