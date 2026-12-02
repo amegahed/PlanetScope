@@ -46,6 +46,7 @@ const state = { days: nowDays(), spinDays: 0, moonDays: nowDays(), coronaDays: 0
 	orbits: loadFlag('orrery.orbits', INITIAL.orbits !== false),
 	fov: clamp(loadNumber('orrery.fieldOfView', INITIAL.fieldOfView ?? 45), 0, 90),
 	toScale: loadFlag('orrery.toScale', INITIAL.planetsToScale), trueOrbits: loadFlag('orrery.trueOrbits', INITIAL.trueOrbits),
+	rotationsToScale: loadFlag('orrery.rotationsToScale', INITIAL.rotationsToScale),
 	exaggeration: loadNumber('orrery.exaggeration', INITIAL.exaggeration),
 	az: DEFAULT_VIEW.az, el: DEFAULT_VIEW.el, zoom: DEFAULT_VIEW.zoom, hover: null, center: null };
 

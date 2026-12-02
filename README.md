@@ -26,7 +26,6 @@ PlanetScope was intended to show the current planetary positions and also to be 
 
 - View the current planetary positions, or click the date to jump to any date
 - Play, pause and change the speed of the animation
-- Rotational speeds are proportional / to scale
 
 ### Viewing
 
@@ -49,6 +48,7 @@ PlanetScope was intended to show the current planetary positions and also to be 
 ### Scaling
 
 - Show the orbits to scale (true relative distances)
+- Show the planets' rotations to scale (real day lengths)
 - Show the planets to scale (true relative sizes), with an adjustable size exaggeration
 
 ### Interface

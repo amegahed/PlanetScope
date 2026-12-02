@@ -114,6 +114,10 @@ orbitsBtn.addEventListener('click', () => {
 	orbitsBtn.setAttribute('aria-pressed', state.trueOrbits);
 });
 scaleBtn.addEventListener('click', () => { state.toScale = !state.toScale; saveFlag('orrery.toScale', state.toScale); syncScale(); });
+// Rotations to scale: real spin rates (remembered like the others)
+const rotationsBtn = document.getElementById('rotationsToScale');
+rotationsBtn.setAttribute('aria-pressed', state.rotationsToScale);
+rotationsBtn.addEventListener('click', () => { state.rotationsToScale = !state.rotationsToScale; saveFlag('orrery.rotationsToScale', state.rotationsToScale); rotationsBtn.setAttribute('aria-pressed', state.rotationsToScale); });
 exagIn.addEventListener('input', () => {
 	state.exaggeration = Math.exp(exLo + exagIn.value / 100 * (exHi - exLo));
 	try { localStorage.setItem('orrery.exaggeration', state.exaggeration); } catch (err) { /* storage unavailable */ }

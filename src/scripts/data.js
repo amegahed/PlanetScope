@@ -42,7 +42,7 @@ const SOLAR_DATA = (() => {
 		},
 
 		// Starting state of the controls, used on a first visit. Choices a visitor makes with the play button, Labels, Stars,
-		// Constellations, Moons, Comets, Orbits, Shading, the field of view slider, Orbits to scale, Planets to scale and the size
+		// Constellations, Moons, Comets, Orbits, Shading, the field of view slider, Orbits, Rotations and Planets to scale, and the size
 		// exaggeration slider are remembered in their browser and win over these.
 		// playing = animation running (on a first visit, visitors whose system asks for reduced motion start paused);
 		// speed = simulated days per real second (between controls.minSpeed and maxSpeed; not remembered);
@@ -53,13 +53,13 @@ const SOLAR_DATA = (() => {
 		// center = body the view is centered on ('Sun' or a planet's name; Reset view returns to it; not remembered);
 		// fieldOfView = how wide the camera's view is (degrees, 0-90): the angle the whole solar system spans at the normal zoom.
 		// Wider brings the camera closer for stronger perspective; 0 is a flat (orthographic) view where size doesn't change
-		// with distance; 36 matches the original look. trueOrbits / planetsToScale = the Scale card's toggles;
+		// with distance; 36 matches the original look. trueOrbits / rotationsToScale / planetsToScale = the Scale card's toggles;
 		// exaggeration = size exaggeration (between scale.minExaggeration and maxExaggeration).
 		initial: {
 			playing: true, speed: 7,
 			labels: true, stars: true, constellations: false, moons: true, comets: true, orbits: true,
 			center: 'Sun', fieldOfView: 45, lighting: true,
-			trueOrbits: false, planetsToScale: false, exaggeration: 5,
+			trueOrbits: false, rotationsToScale: false, planetsToScale: false, exaggeration: 5,
 		},
 
 		// Rendering quality: maxPixelRatio = cap on the screen's device pixel ratio (lower = faster, blurrier);
@@ -395,6 +395,8 @@ const SOLAR_DATA = (() => {
 		},
 
 		// Spin axis, spin rate (radians per simulated day; stylized, not real day lengths), limb darkening, atmosphere color and strength.
+		// rotation = the real sidereal rotation period (hours; one turn relative to the stars), used instead of spin when
+		// Rotations to scale is on, at any speed with no cap (Venus, Uranus and Pluto turn backwards, set by their poles).
 		// pole = the direction the spin axis points, as [right ascension, declination] (degrees, J2000, the stars' coordinates):
 		// the pole the planet spins counterclockwise around (IAU WGCCRE values; for Venus and Uranus, which spin backwards, the
 		// IAU north pole flipped). It sets the axial tilt and seasons for any date, including which face of Saturn's rings the
@@ -404,15 +406,15 @@ const SOLAR_DATA = (() => {
 		// faceSunLon (optional) = a surface longitude (degrees) kept turned toward the Sun; replaces the spin, so the planet stops spinning
 		// and that side stays lit (e.g. faceSunLon: 171.9 on Pluto, the heart's longitude in surfaces.bodies.Pluto, keeps the heart facing the Sun)
 		shading: {
-			Mercury: { pole: [281.0103, 61.4155], spin: 0.06, limb: 0.12, atmo: null, atmoK: 0 },
-			Venus: { pole: [92.76, -67.16], spin: 0.1, limb: 0.35, atmo: [1, 0.88, 0.62], atmoK: 0.55 },
-			Earth: { pole: [0, 90], spin: 0.32, limb: 0.08, atmo: [0.38, 0.62, 1], atmoK: 0.95 },
-			Mars: { pole: [317.68143, 52.88650], spin: 0.3, limb: 0.1, atmo: [1, 0.66, 0.46], atmoK: 0.28 },
-			Jupiter: { pole: [268.056595, 64.495303], spin: 0.64, limb: 0.42, atmo: [1, 0.93, 0.8], atmoK: 0.22 },
-			Saturn: { pole: [40.589, 83.537], spin: 0.6, limb: 0.42, atmo: [1, 0.93, 0.76], atmoK: 0.18 },
-			Uranus: { pole: [77.311, 15.175], spin: 0.4, limb: 0.38, atmo: [0.72, 0.96, 1], atmoK: 0.45 },
-			Neptune: { pole: [299.33, 42.95], spin: 0.44, limb: 0.38, atmo: [0.5, 0.7, 1], atmoK: 0.5 },
-			Pluto: { pole: [132.993, -6.163], spin: 0.12, limb: 0.1, atmo: [0.62, 0.76, 1], atmoK: 0.15 },
+			Mercury: { pole: [281.0103, 61.4155], spin: 0.06, rotation: 1407.6, limb: 0.12, atmo: null, atmoK: 0 },
+			Venus: { pole: [92.76, -67.16], spin: 0.1, rotation: 5832.5, limb: 0.35, atmo: [1, 0.88, 0.62], atmoK: 0.55 },
+			Earth: { pole: [0, 90], spin: 0.32, rotation: 23.934, limb: 0.08, atmo: [0.38, 0.62, 1], atmoK: 0.95 },
+			Mars: { pole: [317.68143, 52.88650], spin: 0.3, rotation: 24.623, limb: 0.1, atmo: [1, 0.66, 0.46], atmoK: 0.28 },
+			Jupiter: { pole: [268.056595, 64.495303], spin: 0.64, rotation: 9.925, limb: 0.42, atmo: [1, 0.93, 0.8], atmoK: 0.22 },
+			Saturn: { pole: [40.589, 83.537], spin: 0.6, rotation: 10.656, limb: 0.42, atmo: [1, 0.93, 0.76], atmoK: 0.18 },
+			Uranus: { pole: [77.311, 15.175], spin: 0.4, rotation: 17.24, limb: 0.38, atmo: [0.72, 0.96, 1], atmoK: 0.45 },
+			Neptune: { pole: [299.33, 42.95], spin: 0.44, rotation: 16.11, limb: 0.38, atmo: [0.5, 0.7, 1], atmoK: 0.5 },
+			Pluto: { pole: [132.993, -6.163], spin: 0.12, rotation: 153.29, limb: 0.1, atmo: [0.62, 0.76, 1], atmoK: 0.15 },
 		},
 
 		// Moons (not clickable). name = matches its surfaces.bodies entry; parent = the planet it circles;

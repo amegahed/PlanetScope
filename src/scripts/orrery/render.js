@@ -115,7 +115,10 @@ function renderBody(b, X, Y, rp, L, spin, t) {
 // that surface longitude points at the Sun (the Sun's longitude in the planet's tilted frame, minus the chosen longitude).
 function planetSpin(p, L) {
 	const sh = p.sh;
-	if (sh.faceSunLon == null) return state.spinDays * sh.spin;
+	if (sh.faceSunLon == null) {
+		if (state.rotationsToScale && sh.rotation) return state.days * TAU * 24 / sh.rotation;    // one turn per real rotation period, at any speed (no cap)
+		return state.spinDays * sh.spin;
+	}
 	return Math.atan2(dot3(L, p.frame.e2), dot3(L, p.frame.e1)) - sh.faceSunLon * DEG;
 }
 

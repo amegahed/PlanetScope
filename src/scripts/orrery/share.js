@@ -24,7 +24,7 @@ function viewLink() {
 	p.set('play', state.playing ? 1 : 0);
 	if (state.reverse) p.set('reverse', 1);
 	p.set('show', Object.keys(SHOW).filter(k => state[SHOW[k]]).join(','));
-	p.set('scale', [state.trueOrbits && 'orbits', state.toScale && 'planets'].filter(Boolean).join(','));
+	p.set('scale', [state.trueOrbits && 'orbits', state.rotationsToScale && 'rotations', state.toScale && 'planets'].filter(Boolean).join(','));
 	if (state.toScale) p.set('exaggeration', round(state.exaggeration, 2));
 	return location.href.split('#')[0] + '#' + p.toString().replace(/%2C/g, ',');
 }
@@ -61,7 +61,8 @@ function applyLink(hash) {
 	}
 	if (p.has('scale')) {
 		const on = new Set(p.get('scale').split(',').map(s => s.trim().toLowerCase()));
-		state.trueOrbits = on.has('orbits'); state.toScale = on.has('planets');
+		state.trueOrbits = on.has('orbits'); state.toScale = on.has('planets'); state.rotationsToScale = on.has('rotations');
+		rotationsBtn.setAttribute('aria-pressed', state.rotationsToScale);
 		linMix = orbitMix = state.trueOrbits ? 1 : 0; linSize = sizeMix = state.toScale ? 1 : 0;    // no glide on load
 		orbitsBtn.setAttribute('aria-pressed', state.trueOrbits);
 	}
