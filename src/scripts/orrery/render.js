@@ -72,8 +72,14 @@ function renderBody(b, X, Y, rp, L, spin) {
 
 				// Earth only: blend in clouds, add the ocean sun glint and city lights on the night side
 				if (ex) {
+					// Clouds, from their own (drifting) longitude, read smoothly: the four nearest map cells blended (wrapping in
+					// longitude), so they look soft rather than blocky up close (the ground keeps its crisp cells)
 					let uc = (lonA - cloudSpin) / TAU; uc -= Math.floor(uc);
-					const cl = ex[(tj * MW + Math.min(MW - 1, (uc * MW) | 0)) * 3 + 2];
+					const fv = clamp((0.5 - lat / Math.PI) * MH - 0.5, 0, MH - 1), j0 = fv | 0, wv = fv - j0;
+					const r0 = j0 * MW, r1 = Math.min(j0 + 1, MH - 1) * MW;
+					let fc = uc * MW - 0.5; if (fc < 0) fc += MW;
+					const c0 = fc | 0, c1 = c0 + 1 === MW ? 0 : c0 + 1, wc = fc - c0;
+					const cl = (ex[(r0 + c0) * 3 + 2] * (1 - wc) + ex[(r0 + c1) * 3 + 2] * wc) * (1 - wv) + (ex[(r1 + c0) * 3 + 2] * (1 - wc) + ex[(r1 + c1) * 3 + 2] * wc) * wv;
 					ar += (CC[0] - ar) * cl; ag += (CC[1] - ag) * cl; abl += (CC[2] - abl) * cl;
 					const spec = ex[idx], lights = ex[idx + 1];
 					if (spec > 0 && nl > 0) {
