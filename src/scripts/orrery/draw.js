@@ -216,7 +216,9 @@ function updateCoronaColor(css) {
 // t = the corona's clock in simulated days (state.coronaDays): it follows the speed slider and stops when paused.
 function drawCorona(X, Y, r, t, hl) {
 	if (!corona) return;
-	const col = corona.col, base = hl ? ST.hoverOpacity : ST.opacity, blend = glowBlend || ST.blend || 'lighter';
+	const light = glowBlend === 'source-over', fade = light ? ST.lightTheme ?? 1 : 1;    // light theme: streamers.lightTheme of their strength
+	if (!(fade > 0)) return;
+	const col = corona.col, base = (hl ? ST.hoverOpacity : ST.opacity) * fade, blend = glowBlend || ST.blend || 'lighter';
 	ctx.save();
 	ctx.globalCompositeOperation = blend;
 	for (const ray of corona.rays) {
@@ -242,8 +244,8 @@ function drawCorona(X, Y, r, t, hl) {
 	}
 	ctx.restore();
 	// Bright inner corona hugging the limb (the same from every direction)
-	const R = ST.ring, gr = ctx.createRadialGradient(X, Y, r * 0.97, X, Y, r * (1 + R.width));
-	gr.addColorStop(0, `rgba(${col},${R.opacity})`); gr.addColorStop(0.35, `rgba(${col},${R.opacity * 0.3})`); gr.addColorStop(1, `rgba(${col},0)`);
+	const R = ST.ring, ro = R.opacity * fade, gr = ctx.createRadialGradient(X, Y, r * 0.97, X, Y, r * (1 + R.width));
+	gr.addColorStop(0, `rgba(${col},${ro})`); gr.addColorStop(0.35, `rgba(${col},${ro * 0.3})`); gr.addColorStop(1, `rgba(${col},0)`);
 	ctx.save(); ctx.globalCompositeOperation = blend;
 	ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(X, Y, r * (1 + R.width), 0, TAU); ctx.fill();
 	ctx.restore();

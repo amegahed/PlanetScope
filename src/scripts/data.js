@@ -164,14 +164,15 @@ const SOLAR_DATA = (() => {
 			// blend = how rays mix with what's behind: 'source-over' keeps the color vivid, 'lighter' adds light (overlaps glow toward white);
 			// sway / swayRate = extra back-and-forth swing of each ray around the Sun's axis (radians / radians per day);
 			// shimmer / shimmerRate = brightness breathing of each ray (strength / radians per day);
-			// ring = bright inner corona hugging the limb: width (Sun radii past the edge) and opacity
+			// ring = bright inner corona hugging the limb: width (Sun radii past the edge) and opacity;
+			// lightTheme = their strength in the light theme, where they're painted solid orange on the pale sky (0 = hidden, 1 = full)
 			streamers: {
 				count: 110, seed: 5,
 				length: [1.25, 1.8], width: [0.15, 0.35], spread: 0,
 				life: [8, 16], grow: 0.35, drift: 0.035, maxSpeed: 20,
 				opacity: 0.8, hoverOpacity: 1, colorVar: '--secondary', color: [255, 138, 61], blend: 'lighter',
 				sway: 0.06, swayRate: 0.26, shimmer: 0.25, shimmerRate: 0.6,
-				ring: { width: 0.22, opacity: 0.8 },
+				ring: { width: 0.22, opacity: 0.8 }, lightTheme: 0,
 			},
 			// The disc's gradient [position, color], from the centre out to the edge (darker toward the edge, like the real Sun)
 			disc: [[0, '#ffe7a0'], [0.5, '#ffdd85'], [0.82, '#ffb84a'], [1, '#ff8c2a']],
