@@ -17,7 +17,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 export async function launch({ width = 1300, height = 800, mobile = false } = {}) {
 	const exe = CANDIDATES.find(p => existsSync(p));
 	if (!exe) throw new Error('Chrome not found: set CHROME_PATH to its executable');
-	const profile = mkdtempSync(join(tmpdir(), 'planetscope-test-'));
+	const profile = mkdtempSync(join(tmpdir(), 'orrery-test-'));
 	const proc = spawn(exe, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run',
 		'--no-default-browser-check', `--window-size=${width},${height}`, 'about:blank'], { stdio: 'ignore' });
 

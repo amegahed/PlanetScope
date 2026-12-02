@@ -83,18 +83,33 @@ function showToast(text) {
 document.getElementById('shareView').addEventListener('click', async () => {
 	const url = viewLink();
 	if (navigator.share && window.matchMedia('(hover: none) and (pointer: coarse)').matches) {
-		try { await navigator.share({ title: 'PlanetScope', url }); return; } catch (err) { if (err && err.name === 'AbortError') return; }
+		try { await navigator.share({ title: document.title, url }); return; } catch (err) { if (err && err.name === 'AbortError') return; }
 	}
 	try { await navigator.clipboard.writeText(url); showToast('Link to this view copied'); }
 	catch (err) { window.prompt('Copy this link to share the view:', url); }
 });
 
-// Reset button (header): forgets every saved setting (the orrery.* options and the theme) and reloads without any link in
-// the address, so the page starts over from its first-visit defaults (SOLAR_DATA.initial)
+// Reset button (header): forgets every saved setting (the orrery.* keys: the options, speed and theme) and returns everything to its
+// first-visit defaults (SOLAR_DATA.initial): the date (now), view, speed, display and scale options and theme. It works in
+// place, without reloading the page, so the browser stays in full screen (a reload would leave it, and only a click can
+// enter it again).
 document.getElementById('resetAll').addEventListener('click', () => {
 	try {
-		for (const key of Object.keys(localStorage)) if (key.startsWith('orrery.') || key.startsWith('planetscope-')) localStorage.removeItem(key);
+		for (const key of Object.keys(localStorage)) if (key.startsWith('orrery.')) localStorage.removeItem(key);
 	} catch (err) { /* storage unavailable: nothing saved to clear */ }
-	history.replaceState(null, '', location.pathname + location.search);
-	location.reload();
+	history.replaceState(null, '', location.pathname + location.search);    // drop any shared link from the address
+
+	const I = INITIAL, on = { labels: I.labels, stars: I.stars, constellations: I.constellations, moons: I.moons !== false,
+		comets: I.comets !== false, orbits: I.orbits !== false, shading: I.lighting !== false };
+	applyLink('#' + new URLSearchParams({
+		center: I.center || 'Sun', az: DEFAULT_VIEW.az / DEG, tilt: DEFAULT_VIEW.el / DEG, zoom: DEFAULT_VIEW.zoom,
+		fov: I.fieldOfView ?? 45, speed: I.speed, play: I.playing && !reduced ? 1 : 0,
+		show: Object.keys(on).filter(k => on[k]).join(','),
+		scale: [I.trueOrbits && 'orbits', I.rotationsToScale && 'rotations', I.planetsToScale && 'planets'].filter(Boolean).join(','),
+		exaggeration: I.exaggeration,
+	}));
+	timeGlide = null; state.days = state.moonDays = nowDays(); shownDay = null;    // back to the current moment
+	viewTarget = null; centerFrom = null;
+	hideInfo();
+	document.dispatchEvent(new Event('orrery-reset'));    // theme.js returns to the default theme
 });

@@ -3,7 +3,7 @@
 // first, so a new deploy shows up straight away, with the fresh copy saved; only when the network fails is the saved copy
 // used. Other sites' requests (e.g. links) aren't touched. If you add a file the app needs, add it to APP_FILES too;
 // change VERSION to clear out the old saved copies.
-const VERSION = 'planetscope-v3';
+const VERSION = 'orrery-v4';
 const APP_FILES = [
 	'./',
 	'index.html',
@@ -48,11 +48,11 @@ self.addEventListener('install', event => {
 	event.waitUntil(caches.open(VERSION).then(cache => cache.addAll(APP_FILES)).then(() => self.skipWaiting()));
 });
 
-// Remove saved copies from older versions
+// Remove saved copies from older versions (this site's only caches are the app's)
 self.addEventListener('activate', event => {
 	event.waitUntil(
 		caches.keys()
-			.then(keys => Promise.all(keys.filter(k => k.startsWith('planetscope-') && k !== VERSION).map(k => caches.delete(k))))
+			.then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k))))
 			.then(() => self.clients.claim())
 	);
 });
