@@ -61,8 +61,8 @@ function frame(now) {
 		// faster than that, surfaces turn so far between frames that they flicker or appear to spin backwards
 		state.spinDays += dir * dt * Math.min(state.speed, SPIN_MAX_SPEED);
 
-		// The corona's streamers follow simulated time too, capped at sun.streamers.maxSpeed days/s so they don't flicker
-		if (ST) state.coronaDays += dir * dt * Math.min(state.speed, ST.maxSpeed);
+		// The corona's streamers follow simulated time too, sun.streamers.timeScale times as fast, capped at its maxSpeed days/s so they don't flicker
+		if (ST) state.coronaDays += dir * dt * Math.min(state.speed * (ST.timeScale ?? 1), ST.maxSpeed);
 
 		// Moons run on their own clock, capped at controls.maxMoonSpeed days/s so the fast inner moons don't whirl
 		state.moonDays += dir * dt * Math.min(state.speed, CTRL.maxMoonSpeed);

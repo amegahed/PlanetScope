@@ -158,7 +158,8 @@ const SOLAR_DATA = (() => {
 			// solar minimum, typically this far from it (at most about 2.4 times this);
 			// life = [min, max] simulated days each ray lasts before it fades and reappears elsewhere; grow = how much shorter a ray starts
 			// (fraction of its length) before stretching out; drift = slow turn of the whole corona around the Sun's axis (radians per day);
-			// maxSpeed = above this many days/s the corona stops speeding up (faster makes the rays flicker);
+			// timeScale = how much faster than the simulation the rays live, fade and drift (1 = in step with it; 2 = twice as fast);
+			// maxSpeed = the corona's clock never runs faster than this many days/s (faster makes the rays flicker);
 			// opacity / hoverOpacity = strength of each ray normally / while hovered (more rays = more light overall);
 			// colorVar = CSS variable for the color (follows the site's theme), with color = [r, g, b] (0-255) used if it's missing;
 			// blend = how rays mix with what's behind: 'source-over' keeps the color vivid, 'lighter' adds light (overlaps glow toward white);
@@ -169,7 +170,7 @@ const SOLAR_DATA = (() => {
 			streamers: {
 				count: 110, seed: 5,
 				length: [1.25, 1.8], width: [0.15, 0.35], spread: 0,
-				life: [8, 16], grow: 0.35, drift: 0.035, maxSpeed: 20,
+				life: [8, 16], grow: 0.35, drift: 0.035, timeScale: 5, maxSpeed: 20,
 				opacity: 0.8, hoverOpacity: 1, colorVar: '--secondary', color: [255, 138, 61], blend: 'lighter',
 				sway: 0.06, swayRate: 0.26, shimmer: 0.25, shimmerRate: 0.6,
 				ring: { width: 0.22, opacity: 0.8 }, lightTheme: 0,
@@ -402,7 +403,7 @@ const SOLAR_DATA = (() => {
 		// the dust tail also has length (fraction of the ion tail), bend (how much it trails back along the path, 0-1) and color
 		comet: {
 			firstDelay: 10, minGap: 120, maxGap: 250,
-			perihelionAU: 0.3, eccentricity: 0.999, visibleAU: 5, maxInclination: 40, timeScale: 1.5,
+			perihelionAU: 0.3, eccentricity: 0.999, visibleAU: 5, maxInclination: 40, timeScale: 2,
 			tailScale: 9000, maxTail: 240, color: [190, 225, 255], showTrack: false, trackOpacity: 0.35, trackAU: 1.5,
 			fadeRange: 0.5, trackEndFade: 0.6, minHeat: 0.15, minScale: 0.6,
 			coma: { size: 4, growth: 6, coreOpacity: 0.95, opacity: 0.6 },
