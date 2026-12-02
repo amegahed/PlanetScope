@@ -153,6 +153,54 @@ a.icon-button {
 	gap: 4px;
 }
 
+/* Phones: too narrow for the full name and every header button. The name and buttons shrink a little, and the GitHub
+   link (also in the About box) is left out. */
+@media (max-width: 480px) {
+	.site-header {
+		gap: 8px;
+	}
+
+	.site-header .brand-name {
+		font-size: 1.25rem;
+	}
+
+	.header-actions {
+		gap: 0;
+	}
+
+	.site-header .icon-button {
+		width: 36px;
+		height: 36px;
+	}
+
+	.site-header .github-link {
+		display: none;
+	}
+}
+
+/* The smallest phones (320px): smaller still, so the header never runs wider than the screen (which would widen the whole
+   page and push the scene off center) */
+@media (max-width: 359px) {
+	.site-header {
+		gap: 6px;
+		padding-left: max(8px, env(safe-area-inset-left));
+		padding-right: max(8px, env(safe-area-inset-right));
+	}
+
+	.site-header .brand-name {
+		font-size: 1rem;
+	}
+
+	.brand-logo+.brand-name {
+		margin-left: 8px;
+	}
+
+	.site-header .icon-button {
+		width: 32px;
+		height: 32px;
+	}
+}
+
 .icon-button[hidden] {
 	display: none;
 }
