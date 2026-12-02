@@ -28,6 +28,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="PlanetScope">
+<!-- The header's name font (Orbitron), fetched straight away rather than once styles.css has been read, so the name doesn't flash in a fallback font -->
+<link rel="preload" href="fonts/orbitron-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <!-- Font Awesome Free 6.7.2 (self-hosted in fonts/fontawesome; icons CC BY 4.0, fonts SIL OFL 1.1, code MIT; see its LICENSE.txt) -->
 <link rel="stylesheet" href="fonts/fontawesome/css/fontawesome.min.css">
 <link rel="stylesheet" href="fonts/fontawesome/css/solid.min.css">

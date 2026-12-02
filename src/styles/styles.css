@@ -4,7 +4,9 @@
 	src: url('../fonts/orbitron-latin-700-normal.woff2') format('woff2');
 	font-weight: 700;
 	font-style: normal;
-	font-display: swap;
+	/* block: until it arrives (it's preloaded in index.html, and small), the name waits invisibly rather than showing in a
+	   fallback font and then switching */
+	font-display: block;
 }
 
 :root {
@@ -22,6 +24,9 @@
 	/* the header's "PlanetScope" */
 	--font-body: system-ui, sans-serif;
 	--gutter: 10px;
+	/* the header's side margins: 10px on phones, growing with the window up to 4.5rem (72px) on wide screens, like
+	   abemegahed.com's; kept small enough on narrow screens that the header never runs wider than the window */
+	--header-gutter: clamp(10px, 8vw - 28px, 4.5rem);
 	color-scheme: dark;
 }
 
@@ -73,9 +78,9 @@ body {
 	align-items: center;
 	justify-content: space-between;
 	gap: 16px;
-	padding: 5px 10px;
+	padding: 5px var(--header-gutter);
 	/* clear the notch / camera cutout and rounded corners (the page reaches under them: viewport-fit=cover) */
-	padding: max(5px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 5px max(10px, env(safe-area-inset-left));
+	padding: max(5px, env(safe-area-inset-top)) max(var(--header-gutter), env(safe-area-inset-right)) 5px max(var(--header-gutter), env(safe-area-inset-left));
 	background: color-mix(in srgb, var(--bg) 85%, transparent);
 	border-bottom: 1px solid var(--border);
 	backdrop-filter: saturate(1.6) blur(12px);
