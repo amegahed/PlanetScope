@@ -138,6 +138,11 @@ const planetPx = p => Math.max(SCALE.minPixels, p.r * p.q.k);
 function drawPlanet(p, t) {
 	const q = p.q, r = planetPx(p);
 	p.sx = q.x; p.sy = q.y; p.sr = Math.max(r, HL.minHitRadius);
+
+	// Off screen (disc, halo and rings all outside the view): skip it. Rendering a surface costs a few milliseconds, and
+	// zoomed in on one planet the others can be large but out of sight.
+	const reach = r * Math.max(HL.hoverHalo, p.rings ? RING_EXT[p.rings] : 0);
+	if (q.x + reach < 0 || q.x - reach > W || q.y + reach < 0 || q.y - reach > H) return;
 	const L = norm3([-p.x, -p.y, -p.z]);
 	const rext = p.rings ? renderRings(p, r, L) : 0;
 	if (rext) ctx.drawImage(p.rb.cv, q.x - rext * r, q.y - rext * r, 2 * rext * r, 2 * rext * r);
