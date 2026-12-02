@@ -65,9 +65,6 @@ let W = 0, H = 0, dpr = 1, scale = 1, cx = 0, cy = 0;
 const CENTER_GLIDE = 0.8;
 let O = [0, 0, 0], centerFrom = null, centerT0 = 0;
 
-// Height of the site header in CSS pixels; the scene's center is raised by half of it
-let headerH = 0;
-
 // Camera distance from the field of view: the whole (stylized) system, FOV_EXTENT across from the center, spans the
 // field of view at the normal zoom. Stored as its inverse, invD, so a 0° field of view (camera infinitely far away) is
 // just invD = 0, a flat orthographic view. With true distances the outer orbits reach much farther out (Pluto ~3x), so
@@ -83,8 +80,6 @@ function updateCameraDistance() {
 function resize() {
 	dpr = Math.min(window.devicePixelRatio || 1, RENDER.maxPixelRatio);
 	W = canvas.clientWidth; H = canvas.clientHeight;
-	const header = document.querySelector('.site-header');
-	headerH = header ? header.offsetHeight : 0;
 	canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
 }
 window.addEventListener('resize', resize);
@@ -103,7 +98,7 @@ function camera() {
 	const reserve = Math.min(VIEW.barReserve, H * VIEW.barReserveFraction);    // height left out of the fit (view.barReserve); less on short screens (phones held sideways)
 	const fit = Math.min(W / (2 * extent + VIEW.fitMarginX), (H - reserve) / (2 * extent * Math.abs(Math.sin(DEFAULT_VIEW.el)) + VIEW.fitMarginY));
 	scale = Math.max(VIEW.minScale, fit) * state.zoom;
-	cx = W / 2; cy = H / 2 - headerH / 2;    // centered in the whole window, header included
+	cx = W / 2; cy = H / 2;    // centered in the scene (the area below the header)
 }
 
 // Project a world point to the screen with simple perspective.
