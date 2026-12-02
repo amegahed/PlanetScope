@@ -34,7 +34,7 @@ PlanetScope was intended to show the current planetary positions and also to be 
 - A lens flare makes the Sun look dazzlingly bright, dimming as it passes behind a planet
 - Saturn's rings block light by their real optical depths, looking more solid when seen at a slant
 - The real night sky in the background: the stars visible to the naked eye in their true positions and colors, with diffraction spikes on the brightest
-- Click a body to center on it, and again for an information card: its size, distance from the Sun and from Earth, year, day, temperature and moons
+- Click a body to center on it, and again for an information card: a photo of it, its size, distance from the Sun and from Earth, year, day, temperature and moons
 - Zoom in and out
 - Rotate the view
 - Center the view on the Sun or any planet (or click it)
@@ -77,6 +77,8 @@ You can view the simulation at [https://planetscope.org](https://planetscope.org
 ## License
 
 Distributed under the <a href="https://en.wikipedia.org/wiki/MIT_License">MIT License</a> which allows unrestricted use of the software. See [LICENSE](LICENSE) for more information.
+
+The photos on the information cards (src/images/photos) are public domain, from NASA missions, via Wikimedia Commons. Each card credits its photo and links to its source, and they are listed in `photos` in src/scripts/data.js.
 
 ## Contact
 

@@ -992,6 +992,45 @@ a.icon-button {
 	color: var(--text-muted);
 }
 
+/* Photo of the body: the whole photo at its own shape (Saturn's is wide), centered, with a small caption and credit */
+.orrery .info-photo {
+	background: black;
+	margin: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	border-radius: 20px;
+	padding: 10px;
+	margin-bottom: 10px;
+}
+
+.orrery .info-photo[hidden] {
+	display: none;
+}
+
+.orrery .info-photo img {
+	display: block;
+	align-self: center;
+	width: auto;
+	height: auto;
+	max-width: 100%;
+	max-height: 200px;
+	border-radius: 10px;
+}
+
+.orrery .info-photo figcaption {
+	font: 0.75rem/1.35 var(--font-body);
+	color: var(--text-muted);
+}
+
+.orrery .info-photo a {
+	color: inherit;
+}
+
+.orrery .info-photo a:hover {
+	color: var(--secondary-text);
+}
+
 .orrery .info-facts {
 	display: grid;
 	grid-template-columns: auto 1fr;
