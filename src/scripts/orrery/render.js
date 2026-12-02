@@ -300,6 +300,7 @@ function render(t) {
 		body.draw();
 	}
 	while (ri < rocks.length) drawRock(rocks[ri++]);
+	drawFlare(t);    // the Sun's lens flare shines over everything but the labels
 
 	// Labels go on top of everything; the hovered planet's label shows even when labels are switched off
 	if (state.labels || state.hover) {

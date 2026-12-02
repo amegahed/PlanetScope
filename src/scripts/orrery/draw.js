@@ -280,6 +280,55 @@ function drawSunLit(q, r, hl, t) {
 	drawSunspots(q.x, q.y, r);
 }
 
+// Lens flare (SOLAR_DATA.sun.flare, with Shading on): a white-hot core and streaks at the Sun, drawn after the bodies so it shines over them. Its strength follows how much of the Sun shows: points
+// across the disc are checked against the screen's edges and against nearer planets' discs.
+function drawFlare(t) {
+	const F = SUN.flare;
+	if (!F || !state.lighting) return;
+	const light = glowBlend === 'source-over';
+	let k = F.strength * (light ? F.lightTheme : 1);
+	if (!(k > 0)) return;
+	const X = SUN.sx, Y = SUN.sy, r = SUN.sr, depth = proj(0, 0, 0).depth;
+	const near = PLANETS.filter(p => p.q.depth < depth);
+	let seen = 0, total = 0;
+	for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
+		if (a * a + b * b > 5) continue;
+		const x = X + a / 2.2 * r, y = Y + b / 2.2 * r;
+		total++;
+		if (x < 0 || y < 0 || x > W || y > H) continue;
+		if (near.some(p => { const pr = planetPx(p); return (x - p.q.x) ** 2 + (y - p.q.y) ** 2 < pr * pr; })) continue;
+		seen++;
+	}
+	k *= seen / total;
+	if (k <= 0.001) return;
+	ctx.save();
+	ctx.globalCompositeOperation = light ? 'source-over' : 'lighter';
+	const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+
+	// White-hot core over the middle of the disc
+	const C = F.core;
+	if (C && C.opacity > 0) {
+		const cr = r * C.radius, g = ctx.createRadialGradient(X, Y, 0, X, Y, cr);
+		g.addColorStop(0, rgba(C.color, C.opacity * k)); g.addColorStop(0.4, rgba(C.color, C.opacity * k * 0.5)); g.addColorStop(1, rgba(C.color, 0));
+		ctx.fillStyle = g; ctx.beginPath(); ctx.arc(X, Y, cr, 0, TAU); ctx.fill();
+	}
+
+	// Streaks through the Sun, spread evenly around it, each gently breathing in length and brightness (two slow waves,
+	// each streak out of step with the others)
+	const S = F.streaks;
+	if (S && S.opacity > 0) for (let i = 0; i < S.count; i++) {
+		const phase = i * 2.4, ang = ((S.angle || 0) + i * 180 / S.count) * DEG, c = Math.cos(ang), s = Math.sin(ang);
+		const wave = Math.sin(t * S.shimmerRate + phase) * 0.6 + Math.sin(t * S.shimmerRate * 2.3 + phase * 1.7) * 0.4;
+		const len = (Math.abs(c) * W + Math.abs(s) * H) * S.length * (1 + S.shimmer * wave), a = S.opacity * k * (1 + S.flicker * wave);
+		ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.translate(X, Y); ctx.rotate(-ang);    // counterclockwise on screen
+		const g = ctx.createLinearGradient(-len, 0, len, 0);
+		g.addColorStop(0, rgba(S.color, 0)); g.addColorStop(0.5, rgba(S.color, a)); g.addColorStop(1, rgba(S.color, 0));
+		ctx.fillStyle = g;
+		ctx.beginPath(); ctx.ellipse(0, 0, len, S.width, 0, 0, TAU); ctx.fill();
+	}
+	ctx.restore();
+}
+
 // Sunspots (SOLAR_DATA.sun.spots): points on the Sun's sphere, turning about its axis (world z) once every rotationDays.
 // Each visible spot is drawn as a dark penumbra with a darker umbra, squashed toward the edge of the disc (foreshortening)
 // and faded near the limb. (X, Y) = screen centre of the Sun, r = its radius in pixels.

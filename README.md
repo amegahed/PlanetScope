@@ -31,6 +31,7 @@ PlanetScope was intended to show the current planetary positions and also to be 
 
 - Planets have an illustrative, stylized appearance, and Earth shows its real continents
 - The largest moons are depicted: our moon, the Galilean moons, Titan, the five large moons of Uranus and Triton (which orbits Neptune backwards)
+- A lens flare makes the Sun look dazzlingly bright, dimming as it passes behind a planet
 - Saturn's rings block light by their real optical depths, looking more solid when seen at a slant
 - The real night sky in the background: the stars visible to the naked eye in their true positions and colors, with diffraction spikes on the brightest
 - Click the Sun or a planet for an information card: its size, distance from the Sun and from Earth, year, day, temperature and moons

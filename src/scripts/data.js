@@ -175,6 +175,22 @@ const SOLAR_DATA = (() => {
 			},
 			// The disc's gradient [position, color], from the centre out to the edge (darker toward the edge, like the real Sun)
 			disc: [[0, '#ffe7a0'], [0.5, '#ffdd85'], [0.82, '#ffb84a'], [1, '#ff8c2a']],
+			// Lens flare: makes the Sun look dazzlingly bright, as if seen through a camera lens. Drawn over the planets (under the
+			// labels) while Shading is on. It dims as the Sun goes behind a planet or off the screen. strength = overall strength
+			// (0 = off); lightTheme = strength in the light theme (where light can't be added to the pale sky, so it's drawn as
+			// paint);
+			// core = a white-hot glow over the middle of the disc: radius (Sun radii), opacity, color [r, g, b] (0-255);
+			// streaks = long streaks through the Sun, spread evenly around it: count = how many (2 = a cross, 3 = a six-pointed
+			// star, 0 = none), angle = the first one's angle (degrees counterclockwise from horizontal; 90 = vertical), length =
+			// reach each way, as a fraction of the screen's size in that direction (its width for a horizontal streak, its height
+			// for a vertical one), width = half-thickness (pixels), opacity, color [r, g, b] (0-255), shimmer / flicker = how much
+			// each one's length / brightness breathes (fraction; 0 = still), shimmerRate = how fast (radians per real second, so
+			// they keep moving when paused; the streaks breathe out of step with each other)
+			flare: {
+				strength: 1, lightTheme: 0.5,
+				core: { radius: 2, opacity: 0.25, color: [255, 250, 235] },
+				streaks: { count: 4, angle: 0, length: 0.1, width: 2, opacity: 0.05, color: [255, 200, 140], shimmer: 0.5, flicker: 0.25, shimmerRate: 5 },
+			},
 		},
 
 		// name: identifier used to match orbitRadius and shading entries (don't change), label: text shown on screen,

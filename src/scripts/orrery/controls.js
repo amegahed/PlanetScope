@@ -139,7 +139,6 @@ starsBtn.addEventListener('click', () => { state.stars = !state.stars; saveFlag(
 const constBtn = document.getElementById('constellations');
 constBtn.setAttribute('aria-pressed', state.constellations);
 constBtn.addEventListener('click', () => { state.constellations = !state.constellations; saveFlag('orrery.constellations', state.constellations); constBtn.setAttribute('aria-pressed', state.constellations); });
-// Shading toggle (id "lighting"): sunlit, shaded planets and moons, or flat discs of solid color (remembered like the others)
 // Moons, Comets and Orbits toggles (remembered like the others)
 for (const [id, key] of [['moons', 'moons'], ['comets', 'comets'], ['orbits', 'orbits']]) {
 	const btn = document.getElementById(id);
@@ -147,6 +146,7 @@ for (const [id, key] of [['moons', 'moons'], ['comets', 'comets'], ['orbits', 'o
 	btn.addEventListener('click', () => { state[key] = !state[key]; saveFlag('orrery.' + key, state[key]); btn.setAttribute('aria-pressed', state[key]); });
 }
 
+// Shading toggle (id "lighting"): sunlit, shaded planets and moons, or flat discs of solid color (remembered like the others)
 const lightBtn = document.getElementById('lighting');
 lightBtn.setAttribute('aria-pressed', state.lighting);
 lightBtn.addEventListener('click', () => { state.lighting = !state.lighting; saveFlag('orrery.lighting', state.lighting); lightBtn.setAttribute('aria-pressed', state.lighting); });
