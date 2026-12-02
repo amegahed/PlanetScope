@@ -86,9 +86,15 @@ function syncSpeed() {
 }
 {
 	const lo = Math.log10(CTRL.minSpeed), hi = Math.log10(CTRL.maxSpeed);
-	speedIn.value = clamp((Math.log10(INITIAL.speed) - lo) / (hi - lo), 0, 1) * 100;    // slider position for initial.speed
+	const speed = loadNumber('orrery.speed', INITIAL.speed);    // the visitor's last speed, or initial.speed on a first visit
+	speedIn.value = clamp((Math.log10(speed) - lo) / (hi - lo), 0, 1) * 100;
 }
-speedIn.addEventListener('input', syncSpeed); syncSpeed();
+// Moving the slider remembers the speed (a shared link's speed applies to that visit only)
+speedIn.addEventListener('input', () => {
+	syncSpeed();
+	try { localStorage.setItem('orrery.speed', state.speed); } catch (err) { /* storage unavailable */ }
+});
+syncSpeed();
 
 // Labels toggle, Today (jump back to the current date) and Reset view
 const labelsBtn = document.getElementById('labels');

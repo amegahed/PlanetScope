@@ -15,7 +15,7 @@ const SOLAR_DATA = (() => {
 		// minTilt / maxTilt = how far dragging can tilt the camera below / above the orbital plane (degrees; keep inside -90..90).
 		view: {
 			azimuth: 60, tilt: 20, zoom: 2,
-			minZoom: 0.5, maxZoom: 10,
+			minZoom: 0.5, maxZoom: 20,
 			minTilt: -90, maxTilt: 90,
 			// Fitting the system to the screen: fitPadding = extra room past Pluto's orbit (scene units);
 			// barReserve = screen height left out when fitting the system (pixels; it frames the default view a little smaller and
@@ -42,10 +42,10 @@ const SOLAR_DATA = (() => {
 		},
 
 		// Starting state of the controls, used on a first visit. Choices a visitor makes with the play button, Labels, Stars,
-		// Constellations, Moons, Comets, Orbits, Shading, the field of view slider, Orbits, Rotations and Planets to scale, and the size
-		// exaggeration slider are remembered in their browser and win over these.
+		// Constellations, Moons, Comets, Orbits, Shading, the speed and field of view sliders, Orbits, Rotations and Planets to scale, and
+		// the size exaggeration slider are remembered in their browser and win over these.
 		// playing = animation running (on a first visit, visitors whose system asks for reduced motion start paused);
-		// speed = simulated days per real second (between controls.minSpeed and maxSpeed; not remembered);
+		// speed = simulated days per real second (between controls.minSpeed and maxSpeed);
 		// labels / stars / constellations = planet labels / background stars / constellation lines and names shown;
 		// moons / comets = the moons and the occasional comet shown; orbits = the planets' orbit lines and trails shown (a
 		// hovered planet's orbit shows either way);
@@ -496,12 +496,13 @@ const SOLAR_DATA = (() => {
 			atmosphereExtent: 1.24, rimPower: 3, rimDaySide: 0.25, haloPower: 2.5, haloDaySide: 0.35, haloStrength: 0.85,
 		},
 
-		// Earth's extras. cloudColor = [r, g, b] (0-1); cloudSpeed = cloud spin relative to the ground (1 = same);
-		// cloudDrift = extra cloud drift (radians per simulated day); glint = ocean sun-glint strength, glintSharpness = how small
+		// Earth's extras. cloudColor = [r, g, b] (0-1); cloudSpeed = cloud spin relative to the ground (1 = same, above 1 = the
+		// clouds run ahead of it, eastward, below 1 = they lag behind); realCloudSpeed = the same with Rotations to scale on
+		// (1.03 = about 11° of longitude a day eastward, like real weather systems); glint = ocean sun-glint strength, glintSharpness = how small
 		// the glint is (higher = tighter), glintColor = its tint; lightsColor = city-light tint; lightsDusk = [start, end] of the
 		// sunlight level over which city lights fade in after dusk; lightsUnderCloud = how much clouds hide the lights (0-1)
 		earth: {
-			cloudColor: [0.97, 0.98, 1], cloudSpeed: 1.2, cloudDrift: 0.01,
+			cloudColor: [0.97, 0.98, 1], cloudSpeed: 0.75, realCloudSpeed: 0.75,
 			glint: 0.8, glintSharpness: 70, glintColor: [1, 0.95, 0.85],
 			lightsColor: [1, 0.72, 0.38], lightsDusk: [0.05, -0.12], lightsUnderCloud: 0.8,
 		},

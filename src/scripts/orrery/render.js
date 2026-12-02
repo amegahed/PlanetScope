@@ -5,8 +5,8 @@
 // For each pixel: reconstruct the surface normal, rotate it into the planet's tilted, spinning frame to
 // sample its map, then light it from the Sun's true direction.
 // b = body (planet or moon), (X, Y) = screen centre, rp = radius in pixels, L = unit vector toward the Sun,
-// spin = rotation angle, t = time in seconds (drifts Earth's clouds).
-function renderBody(b, X, Y, rp, L, spin, t) {
+// spin = rotation angle.
+function renderBody(b, X, Y, rp, L, spin) {
 	const sh = b.sh, atmo = sh.atmo, aK = sh.atmoK, limb = sh.limb, E = atmo ? LIGHT.atmosphereExtent : 1.0; // how far the atmosphere glow extends past the edge (in planet radii)
 	const { gamma, ambient, ringShadow, rimPower, rimDaySide, haloPower, haloDaySide, haloStrength } = LIGHT;
 	const { cloudColor: CC, glint, glintSharpness, glintColor: GC, lightsColor: LC, lightsDusk, lightsUnderCloud } = EARTH_FX;
@@ -28,7 +28,7 @@ function renderBody(b, X, Y, rp, L, spin, t) {
 
 	// Ring plane normal, for casting the ring shadow onto the planet
 	const Nr = fN, LN = dot3(L, Nr);
-	const cloudSpin = spin * EARTH_FX.cloudSpeed + (t || 0) * EARTH_FX.cloudDrift; // Earth's clouds drift slightly faster than the ground
+	const cloudSpin = spin * (state.rotationsToScale ? EARTH_FX.realCloudSpeed : EARTH_FX.cloudSpeed);    // Earth's clouds turn at their own rate
 	let o = 0;
 	for (let j = 0; j < n; j++) {
 		const sy = -E + (j + 0.5) * px;
@@ -117,7 +117,8 @@ function planetSpin(p, L) {
 	const sh = p.sh;
 	if (sh.faceSunLon == null) {
 		// Rotations to scale: the real prime meridian for the date and time, so the real rate at any speed and the right side to the Sun
-		if (state.rotationsToScale && sh.meridian && p.frame.node != null) return p.frame.node + ((sh.meridian[0] + sh.meridian[1] * state.days) % 360) * DEG;
+		// (not wrapped to one turn: Earth's clouds turn at a different rate from the ground, so a wrap would make them jump once a day)
+		if (state.rotationsToScale && sh.meridian && p.frame.node != null) return p.frame.node + (sh.meridian[0] + sh.meridian[1] * state.days) * DEG;
 		return state.spinDays * sh.spin;
 	}
 	return Math.atan2(dot3(L, p.frame.e2), dot3(L, p.frame.e1)) - sh.faceSunLon * DEG;
@@ -141,7 +142,7 @@ function drawPlanet(p, t) {
 	const halo = ctx.createRadialGradient(q.x, q.y, r * 0.9, q.x, q.y, hr);
 	halo.addColorStop(0, hexA(p.glow, hl ? HL.hoverHaloOpacity : HL.haloOpacity)); halo.addColorStop(1, hexA(p.glow, 0));
 	ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(q.x, q.y, hr, 0, TAU); ctx.fill();
-	if (state.lighting) renderBody(p, q.x, q.y, r, L, planetSpin(p, L), state.spinDays);
+	if (state.lighting) renderBody(p, q.x, q.y, r, L, planetSpin(p, L));
 	else drawFlat(p, q.x, q.y, r, state.hover === p);
 
 	// Outline appears only while the mouse is over the planet; drawn just outside the disk so it doesn't cover the surface.
@@ -179,7 +180,7 @@ function drawMoon(m, t) {
 	// Tidally locked: the same face always points at its planet
 	const r = Math.max(m.minPixels, m.r * q.k), hl = state.hover === m;
 	m.sx = q.x; m.sy = q.y; m.sr = Math.max(r, 4);    // for hit-testing (moons can be clicked for their information card)
-	if (state.lighting) renderBody(m, q.x, q.y, r, norm3([-P[0], -P[1], -P[2]]), th + Math.PI, t);
+	if (state.lighting) renderBody(m, q.x, q.y, r, norm3([-P[0], -P[1], -P[2]]), th + Math.PI);
 	else drawFlat(m, q.x, q.y, r, hl);
 
 	// Hovered: an outline (lit view) and its name below it
