@@ -80,7 +80,8 @@ function showToast(text) {
 	clearTimeout(toastTimer);
 	toastTimer = setTimeout(() => { toast.classList.add('leaving'); toastTimer = setTimeout(() => { toast.hidden = true; }, 300); }, 1800);
 }
-document.getElementById('shareView').addEventListener('click', async () => {
+// (The Share and Reset buttons are in PlanetScope's header; a page that embeds the orrery without them just skips them.)
+document.getElementById('shareView')?.addEventListener('click', async () => {
 	const url = viewLink();
 	if (navigator.share && window.matchMedia('(hover: none) and (pointer: coarse)').matches) {
 		try { await navigator.share({ title: document.title, url }); return; } catch (err) { if (err && err.name === 'AbortError') return; }
@@ -90,26 +91,49 @@ document.getElementById('shareView').addEventListener('click', async () => {
 });
 
 // Reset button (header): forgets every saved setting (the orrery.* keys: the options, speed and theme) and returns everything to its
-// first-visit defaults (SOLAR_DATA.initial): the date (now), view, speed, display and scale options and theme. It works in
-// place, without reloading the page, so the browser stays in full screen (a reload would leave it, and only a click can
-// enter it again).
-document.getElementById('resetAll').addEventListener('click', () => {
+// first-visit defaults (SOLAR_DATA.initial). It works in place, without reloading the page, so the browser stays in full
+// screen (a reload would leave it, and only a click can enter it again). The view glides back: the camera and center as
+// Reset view does, the date as Today does, the scale options with their usual transitions and the field of view over
+// FOV_GLIDE seconds. The display options, speed and theme switch at once.
+const FOV_GLIDE = 0.6;
+let fovGlide = 0;
+function glideFov(to) {
+	cancelAnimationFrame(fovGlide);
+	if (reduced) { state.fov = to; syncFov(); return; }
+	const from = state.fov, t0 = performance.now();
+	const step = now => {
+		const u = clamp((now - t0) / (FOV_GLIDE * 1000), 0, 1);
+		state.fov = from + (to - from) * u * u * (3 - 2 * u); syncFov();
+		if (u < 1) fovGlide = requestAnimationFrame(step);
+	};
+	fovGlide = requestAnimationFrame(step);
+}
+document.getElementById('resetAll')?.addEventListener('click', () => {
 	try {
 		for (const key of Object.keys(localStorage)) if (key.startsWith('orrery.')) localStorage.removeItem(key);
 	} catch (err) { /* storage unavailable: nothing saved to clear */ }
 	history.replaceState(null, '', location.pathname + location.search);    // drop any shared link from the address
+	const I = INITIAL;
 
-	const I = INITIAL, on = { labels: I.labels, stars: I.stars, constellations: I.constellations, moons: I.moons !== false,
+	// Display options, speed, play and reverse: at once
+	const on = { labels: I.labels, stars: I.stars, constellations: I.constellations, moons: I.moons !== false,
 		comets: I.comets !== false, orbits: I.orbits !== false, shading: I.lighting !== false };
-	applyLink('#' + new URLSearchParams({
-		center: I.center || 'Sun', az: DEFAULT_VIEW.az / DEG, tilt: DEFAULT_VIEW.el / DEG, zoom: DEFAULT_VIEW.zoom,
-		fov: I.fieldOfView ?? 45, speed: I.speed, play: I.playing && !reduced ? 1 : 0,
-		show: Object.keys(on).filter(k => on[k]).join(','),
-		scale: [I.trueOrbits && 'orbits', I.rotationsToScale && 'rotations', I.planetsToScale && 'planets'].filter(Boolean).join(','),
-		exaggeration: I.exaggeration,
-	}));
-	timeGlide = null; state.days = state.moonDays = nowDays(); shownDay = null;    // back to the current moment
-	viewTarget = null; centerFrom = null;
+	for (const k of Object.keys(SHOW)) { state[SHOW[k]] = !!on[k]; SHOW_BTN[k].setAttribute('aria-pressed', state[SHOW[k]]); }
+	const lo = Math.log10(CTRL.minSpeed), hi = Math.log10(CTRL.maxSpeed);
+	speedIn.value = (Math.log10(I.speed) - lo) / (hi - lo) * 100; syncSpeed();
+	state.playing = !!I.playing && !reduced; syncPlay();
+	state.reverse = false; syncReverse();
+
+	// Scale options: the orbit and size transitions run from where they are (stepOrbitMix / stepSizeMix)
+	state.trueOrbits = !!I.trueOrbits; state.toScale = !!I.planetsToScale; state.rotationsToScale = !!I.rotationsToScale;
+	orbitsBtn.setAttribute('aria-pressed', state.trueOrbits); rotationsBtn.setAttribute('aria-pressed', state.rotationsToScale);
+	state.exaggeration = I.exaggeration; exagIn.value = (Math.log(I.exaggeration) - exLo) / (exHi - exLo) * 100;
+	syncScale();
+
+	// The view glides back: camera angle, zoom and center (as Reset view), field of view, and the date (as Today)
+	document.getElementById('reset').click();
+	glideFov(I.fieldOfView ?? 45);
+	glideTo(nowDays());
 	hideInfo();
 	document.dispatchEvent(new Event('orrery-reset'));    // theme.js returns to the default theme
 });
