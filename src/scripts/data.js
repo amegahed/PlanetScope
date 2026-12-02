@@ -407,7 +407,7 @@ const SOLAR_DATA = (() => {
 		// Jupiter 3.1°, Saturn 26.7°, Uranus 97.8°, Neptune 28.3°, Pluto 119.6°. (Neptune's: its J2000 value, without the
 		// small periodic wobble.) tilt (instead of pole) = a simple tilt about the vernal equinox direction.
 		// faceSunLon (optional) = a surface longitude (degrees) kept turned toward the Sun; replaces the spin, so the planet stops spinning
-		// and that side stays lit (e.g. faceSunLon: 171.9 on Pluto, the heart's longitude in surfaces.bodies.Pluto, keeps the heart facing the Sun)
+		// and that side stays lit (e.g. faceSunLon: 180 on Pluto, the heart's longitude in surfaces.bodies.Pluto, keeps the heart facing the Sun)
 		shading: {
 			Mercury: { pole: [281.0103, 61.4155], spin: 0.06, meridian: [329.5988, 6.1385108], limb: 0.12, atmo: null, atmoK: 0 },
 			Venus: { pole: [92.76, -67.16], spin: 0.1, meridian: [19.8, 1.4813688], limb: 0.35, atmo: [1, 0.88, 0.62], atmoK: 0.55 },
@@ -584,13 +584,15 @@ const SOLAR_DATA = (() => {
 				},
 
 				// Reddish-tan ice, dark red-brown regions within darkLat of the equator (fading over [start, end]), and the heart (Tombaugh Regio):
-				// lat / lon = centre (-53, 255.8 is the point facing the Sun when the page loads in late 2026; it drifts about 2.4° of
-				// longitude a year as Pluto moves along its orbit), width / height = half-size (degrees); rotation = turn on the map (degrees; 180 because Pluto's
-				// 122.5° tilt puts its north pole at the bottom of the view, so this keeps the heart upright on screen);
+				// lat / lon = centre (degrees; its real place, as in the New Horizons images: the western lobe, Sputnik Planitia, centred
+				// near 20° N 180° E, the eastern lobe around 220° E, on the side facing away from Charon, so with Rotations to scale on it
+				// turns toward and away from the Sun as the real one does); width / height = half-size (degrees; about 1,600 km across);
+				// rotation = turn on the map (degrees, counterclockwise; 0 = lobes toward Pluto's north pole. -20 leans the top toward
+				// the east, with the point below Sputnik Planitia's southern end, just south of the equator, as in the images);
 				// strength = how strongly its color shows (0-1); edge = softness of its outline (higher = softer)
 				Pluto: {
 					ice: [0.82, 0.56, 0.42], dark: [0.44, 0.19, 0.12], darkLat: [20, 35],
-					heart: { lat: -53, lon: 255.8, width: 25.8, height: 20.1, rotation: 180, color: [0.97, 0.93, 0.82], strength: 0.9, edge: 0.01 },
+					heart: { lat: 18, lon: 198, width: 33.5, height: 26, rotation: -20, color: [0.97, 0.93, 0.82], strength: 0.9, edge: 0.01 },
 					pole: [0.78, 0.66, 0.6], poleLat: [55, 75],
 				},
 
