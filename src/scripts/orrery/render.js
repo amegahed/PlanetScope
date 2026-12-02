@@ -116,7 +116,8 @@ function renderBody(b, X, Y, rp, L, spin, t) {
 function planetSpin(p, L) {
 	const sh = p.sh;
 	if (sh.faceSunLon == null) {
-		if (state.rotationsToScale && sh.rotation) return state.days * TAU * 24 / sh.rotation;    // one turn per real rotation period, at any speed (no cap)
+		// Rotations to scale: the real prime meridian for the date and time, so the real rate at any speed and the right side to the Sun
+		if (state.rotationsToScale && sh.meridian && p.frame.node != null) return p.frame.node + ((sh.meridian[0] + sh.meridian[1] * state.days) % 360) * DEG;
 		return state.spinDays * sh.spin;
 	}
 	return Math.atan2(dot3(L, p.frame.e2), dot3(L, p.frame.e1)) - sh.faceSunLon * DEG;

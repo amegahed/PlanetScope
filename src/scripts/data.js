@@ -28,7 +28,7 @@ const SOLAR_DATA = (() => {
 		// dragSpeed / tiltSpeed = camera rotation per pixel dragged (radians; sideways / up-down);
 		// dragThreshold = pixels the pointer must move before a press counts as a drag rather than a click;
 		// wheelZoom = zoom change per wheel unit; hitMargin = extra pixels around a body that still count as pointing at it;
-		// minSpeed / maxSpeed = speed slider range (simulated days per real second, log scale; 0.16 is about 4 hours/s);
+		// minSpeed / maxSpeed = speed slider range (simulated days per real second, log scale; 1 / 24 is 1 hour/s);
 		// maxSpinSpeed = above this many days/s the planets stop spinning faster (faster looks like flicker or backwards spin);
 		// maxMoonSpeed = the moons' clock never runs faster than this many days/s, so fast inner moons like Io stay easy to follow
 		// (they all slow by the same factor; at 1, Io takes about 1.8 s per orbit). Moons with realSpeed: true ignore it.
@@ -37,7 +37,7 @@ const SOLAR_DATA = (() => {
 		// them). On touch screens it opens with a tap on the Controls button and closes with a tap outside the cards.
 		controls: {
 			dragSpeed: 0.006, tiltSpeed: 0.005, dragThreshold: 4, wheelZoom: 0.0015, hitMargin: 10,
-			minSpeed: 0.16, maxSpeed: 365.25, maxSpinSpeed: 10, maxMoonSpeed: 1,
+			minSpeed: 1 / 24, maxSpeed: 365.25, maxSpinSpeed: 10, maxMoonSpeed: 1,
 			hoverCloseDelay: 350,
 		},
 
@@ -56,7 +56,7 @@ const SOLAR_DATA = (() => {
 		// with distance; 36 matches the original look. trueOrbits / rotationsToScale / planetsToScale = the Scale card's toggles;
 		// exaggeration = size exaggeration (between scale.minExaggeration and maxExaggeration).
 		initial: {
-			playing: true, speed: 7,
+			playing: true, speed: 4,
 			labels: true, stars: true, constellations: false, moons: true, comets: true, orbits: true,
 			center: 'Sun', fieldOfView: 45, lighting: true,
 			trueOrbits: false, rotationsToScale: false, planetsToScale: false, exaggeration: 5,
@@ -352,7 +352,7 @@ const SOLAR_DATA = (() => {
 		// Long-period comet that now and then dives in, whips around the Sun and heads back out.
 		// Its motion is physically real: a Kepler orbit in AU and days (like the planets' periods), with its distance drawn on the same
 		// stylized scale as the planets (between their orbitRadius values). So it crawls when far out and races past the Sun.
-		// Timing is in simulated days, so it follows the speed slider and stops when paused (at the default 7 days/s, 7 days = 1 second):
+		// Timing is in simulated days, so it follows the speed slider and stops when paused (at the default 4 days/s, 4 days = 1 second):
 		// firstDelay = wait before the first one, minGap / maxGap = random wait between passes.
 		// Orbit: perihelionAU = closest approach to the Sun (AU; Mercury is at 0.39), eccentricity = how stretched the orbit is
 		// (just under 1 for a long-period comet), visibleAU = distance (AU) at which it appears / disappears, fading in and out like a
@@ -395,8 +395,11 @@ const SOLAR_DATA = (() => {
 		},
 
 		// Spin axis, spin rate (radians per simulated day; stylized, not real day lengths), limb darkening, atmosphere color and strength.
-		// rotation = the real sidereal rotation period (hours; one turn relative to the stars), used instead of spin when
-		// Rotations to scale is on, at any speed with no cap (Venus, Uranus and Pluto turn backwards, set by their poles).
+		// meridian = [W0, Wdot]: where the planet's prime meridian (map longitude 0) really points, W = W0 + Wdot × days since J2000
+		// (degrees, measured from where its equator crosses Earth's; IAU WGCCRE values). Used instead of spin when Rotations to scale
+		// is on, so each planet turns at its real rate (360 / Wdot days a turn) at any speed, with the right side facing the Sun
+		// (Earth's real continents in daylight for the date and time). Venus and Uranus use the IAU values with their poles flipped
+		// (W0 -> 180 - W0, Wdot -> -Wdot), matching the flipped poles above.
 		// pole = the direction the spin axis points, as [right ascension, declination] (degrees, J2000, the stars' coordinates):
 		// the pole the planet spins counterclockwise around (IAU WGCCRE values; for Venus and Uranus, which spin backwards, the
 		// IAU north pole flipped). It sets the axial tilt and seasons for any date, including which face of Saturn's rings the
@@ -406,15 +409,15 @@ const SOLAR_DATA = (() => {
 		// faceSunLon (optional) = a surface longitude (degrees) kept turned toward the Sun; replaces the spin, so the planet stops spinning
 		// and that side stays lit (e.g. faceSunLon: 171.9 on Pluto, the heart's longitude in surfaces.bodies.Pluto, keeps the heart facing the Sun)
 		shading: {
-			Mercury: { pole: [281.0103, 61.4155], spin: 0.06, rotation: 1407.6, limb: 0.12, atmo: null, atmoK: 0 },
-			Venus: { pole: [92.76, -67.16], spin: 0.1, rotation: 5832.5, limb: 0.35, atmo: [1, 0.88, 0.62], atmoK: 0.55 },
-			Earth: { pole: [0, 90], spin: 0.32, rotation: 23.934, limb: 0.08, atmo: [0.38, 0.62, 1], atmoK: 0.95 },
-			Mars: { pole: [317.68143, 52.88650], spin: 0.3, rotation: 24.623, limb: 0.1, atmo: [1, 0.66, 0.46], atmoK: 0.28 },
-			Jupiter: { pole: [268.056595, 64.495303], spin: 0.64, rotation: 9.925, limb: 0.42, atmo: [1, 0.93, 0.8], atmoK: 0.22 },
-			Saturn: { pole: [40.589, 83.537], spin: 0.6, rotation: 10.656, limb: 0.42, atmo: [1, 0.93, 0.76], atmoK: 0.18 },
-			Uranus: { pole: [77.311, 15.175], spin: 0.4, rotation: 17.24, limb: 0.38, atmo: [0.72, 0.96, 1], atmoK: 0.45 },
-			Neptune: { pole: [299.33, 42.95], spin: 0.44, rotation: 16.11, limb: 0.38, atmo: [0.5, 0.7, 1], atmoK: 0.5 },
-			Pluto: { pole: [132.993, -6.163], spin: 0.12, rotation: 153.29, limb: 0.1, atmo: [0.62, 0.76, 1], atmoK: 0.15 },
+			Mercury: { pole: [281.0103, 61.4155], spin: 0.06, meridian: [329.5988, 6.1385108], limb: 0.12, atmo: null, atmoK: 0 },
+			Venus: { pole: [92.76, -67.16], spin: 0.1, meridian: [19.8, 1.4813688], limb: 0.35, atmo: [1, 0.88, 0.62], atmoK: 0.55 },
+			Earth: { pole: [0, 90], spin: 0.32, meridian: [190.147, 360.9856235], limb: 0.08, atmo: [0.38, 0.62, 1], atmoK: 0.95 },
+			Mars: { pole: [317.68143, 52.88650], spin: 0.3, meridian: [176.63, 350.89198226], limb: 0.1, atmo: [1, 0.66, 0.46], atmoK: 0.28 },
+			Jupiter: { pole: [268.056595, 64.495303], spin: 0.64, meridian: [284.95, 870.536], limb: 0.42, atmo: [1, 0.93, 0.8], atmoK: 0.22 },
+			Saturn: { pole: [40.589, 83.537], spin: 0.6, meridian: [38.9, 810.7939024], limb: 0.42, atmo: [1, 0.93, 0.76], atmoK: 0.18 },
+			Uranus: { pole: [77.311, 15.175], spin: 0.4, meridian: [336.19, 501.1600928], limb: 0.38, atmo: [0.72, 0.96, 1], atmoK: 0.45 },
+			Neptune: { pole: [299.33, 42.95], spin: 0.44, meridian: [253.18, 536.3128492], limb: 0.38, atmo: [0.5, 0.7, 1], atmoK: 0.5 },
+			Pluto: { pole: [132.993, -6.163], spin: 0.12, meridian: [302.695, 56.3625225], limb: 0.1, atmo: [0.62, 0.76, 1], atmoK: 0.15 },
 		},
 
 		// Moons (not clickable). name = matches its surfaces.bodies entry; parent = the planet it circles;
@@ -535,12 +538,13 @@ const SOLAR_DATA = (() => {
 				// Swirling cloud deck
 				Venus: { pale: [0.96, 0.88, 0.7], dark: [0.8, 0.62, 0.38], bands: 5 },
 
-				// land = noise height above which the surface is land (higher = less land, 0.4-0.65 is sensible);
+				// The land is Earth's real continents (earth-land.js); coastNoise = how much noise roughens the coastlines (0 = smooth);
+				// shallowSea = how far the lighter shallow water reaches from the coast (degrees);
 				// desertLat = [rise start, rise end, fall start, fall end] of the dry band; mountainHeight / mountainStrength = rocky high ground;
 				// iceCapLat = land ice above this latitude; seaIceLat = sea ice above this latitude; citiesLat = city lights fade out over this range;
 				// cloudCover = [start, end] of noise turning into cloud (lower = cloudier); equatorClouds = extra cloud along the equator
 				Earth: {
-					land: 0.535,
+					coastNoise: 0.5, shallowSea: 3,
 					forest: [0.15, 0.34, 0.13], desert: [0.76, 0.64, 0.44], desertLat: [10, 20, 32, 42],
 					mountain: [0.46, 0.41, 0.35], mountainHeight: [0.6, 0.72], mountainStrength: 0.6,
 					tundra: [0.46, 0.46, 0.4], tundraLat: [52, 62],

@@ -15,6 +15,13 @@ function frameFromAxis(n) {
 }
 const frameFromTilt = t => ({ e1: [1, 0, 0], e2: [0, Math.cos(t), Math.sin(t)], n: [0, -Math.sin(t), Math.cos(t)] });
 PLANETS.forEach(p => { p.frame = p.sh.pole ? frameFromAxis(skyDir(p.sh.pole[0], p.sh.pole[1])) : frameFromTilt(p.sh.tilt || 0); });
+// Where each planet's equator crosses Earth's (the IAU zero for its prime meridian, at right ascension pole + 90°), as an
+// angle around its axis from e1; Rotations to scale measures the real meridian (shading.meridian) from here
+PLANETS.forEach(p => {
+	if (!p.sh.pole) return;
+	const Q = skyDir(p.sh.pole[0] + 90, 0), { e1, e2 } = p.frame;
+	p.frame.node = Math.atan2(Q[0] * e2[0] + Q[1] * e2[1] + Q[2] * e2[2], Q[0] * e1[0] + Q[1] * e1[1] + Q[2] * e1[2]);
+});
 
 // The moons (settings in SOLAR_DATA.moons): each with its parent planet, its orbit's reference plane (see moonAt) and its
 // surface map. They can be clicked for an information card.

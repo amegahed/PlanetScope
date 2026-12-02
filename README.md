@@ -29,7 +29,7 @@ PlanetScope was intended to show the current planetary positions and also to be 
 
 ### Viewing
 
-- Planets have an illustrative, stylized appearance
+- Planets have an illustrative, stylized appearance, and Earth shows its real continents
 - The largest moons are depicted: our moon, the Galilean moons, Titan, the five large moons of Uranus and Triton (which orbits Neptune backwards)
 - Saturn's rings block light by their real optical depths, looking more solid when seen at a slant
 - The real night sky in the background: the stars visible to the naked eye in their true positions and colors, with diffraction spikes on the brightest
@@ -48,7 +48,7 @@ PlanetScope was intended to show the current planetary positions and also to be 
 ### Scaling
 
 - Show the orbits to scale (true relative distances)
-- Show the planets' rotations to scale (real day lengths)
+- Show the planets' rotations to scale: real day lengths, with the right side facing the Sun for the date and time (day and night over Earth's real continents)
 - Show the planets to scale (true relative sizes), with an adjustable size exaggeration
 
 ### Interface

@@ -69,9 +69,9 @@ dateIn.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDef
 // Speed slider and its readout
 const speedIn = document.getElementById('speed'), speedOut = document.getElementById('speedOut');
 
-// Human-readable speed, e.g. "6 hours/s", "1 day/s", "2.5 months/s", "1 year/s"
+// Human-readable speed, e.g. "1 hour/s", "6 hours/s", "1 day/s", "2.5 months/s", "1 year/s"
 function fmtSpeed(d) {
-	if (d < 1) return `${Math.round(d * 24)} hours/s`;
+	if (d < 1) { const h = Math.round(d * 24); return `${h} hour${h === 1 ? '' : 's'}/s`; }
 	if (d < 60) { const n = Math.round(d); return `${n} day${n === 1 ? '' : 's'}/s`; }
 	if (d < 360) return `${(d / 30.44).toFixed(d < 300 ? 1 : 0)} months/s`;
 	const y = +(d / 365.25).toFixed(1);
@@ -79,7 +79,7 @@ function fmtSpeed(d) {
 }
 function syncSpeed() {
 
-	// Slider runs on a log scale from controls.minSpeed (~4 hours/s) up to controls.maxSpeed (1 year/s)
+	// Slider runs on a log scale from controls.minSpeed (1 hour/s) up to controls.maxSpeed (1 year/s)
 	const lo = Math.log10(CTRL.minSpeed), hi = Math.log10(CTRL.maxSpeed);
 	state.speed = Math.pow(10, lo + speedIn.value / 100 * (hi - lo));
 	speedOut.textContent = fmtSpeed(state.speed);

@@ -88,6 +88,31 @@ const heartShape = (f, lat, lon) => {
 	return q * q * q - u * u * v * v * v;
 };
 
+// Earth's real land (earth-land.js): the fraction of each cell that is land (0-1), and a blurred copy that is high near
+// the coast (for the shallow water). landAt reads either one smoothly at any latitude / longitude (radians).
+const LAND = (() => {
+	const { width: w, height: h, rows } = EARTH_LAND, land = new Float32Array(w * h);
+	rows.forEach((r, j) => { for (let i = 0; i < w; i++) land[j * w + i] = parseInt(r[i], 17) / 16; });
+	const rad = Math.max(1, Math.round(SB.Earth.shallowSea * w / 360)), near = Float32Array.from(land), tmp = new Float32Array(w * h);
+	for (let pass = 0; pass < 2; pass++) {
+		for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+			let s = 0; for (let k = -rad; k <= rad; k++) s += near[j * w + (i + k + w) % w]; tmp[j * w + i] = s / (2 * rad + 1);
+		}
+		for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+			let s = 0; for (let k = -rad; k <= rad; k++) s += tmp[clamp(j + k, 0, h - 1) * w + i]; near[j * w + i] = s / (2 * rad + 1);
+		}
+	}
+	return { w, h, land, near };
+})();
+function landAt(grid, lat, lon) {
+	const { w, h } = LAND;
+	let u = lon / TAU * w - 0.5; u -= Math.floor(u / w) * w;
+	const v = clamp((0.5 - lat / Math.PI) * h - 0.5, 0, h - 1);
+	const i0 = Math.floor(u), j0 = Math.floor(v), i1 = (i0 + 1) % w, j1 = Math.min(j0 + 1, h - 1), fu = u - i0, fv = v - j0;
+	const top = grid[j0 * w + i0] * (1 - fu) + grid[j0 * w + i1] * fu, bot = grid[j1 * w + i0] * (1 - fu) + grid[j1 * w + i1] * fu;
+	return top * (1 - fv) + bot * fv;
+}
+
 const SURFACE = {
 
 	// Grey-brown mottled rock covered in craters
@@ -103,9 +128,9 @@ const SURFACE = {
 		return { c: mix3(S.pale, S.dark, clamp(band * 0.55 + (f - 0.5) * 0.8, 0, 1)) };
 	},
 
-	// Noise "height" above a threshold is land, otherwise ocean. Land colour depends on latitude and moisture
-	// (forest, desert band, tundra, ice). Clouds are a separate layer that drifts over the surface.
-	Earth(x, y, z, lat) {
+	// The real continents (earth-land.js, coastlines roughened a little by noise). Land colour depends on latitude, moisture
+	// and noise "height" (forest, desert band, mountains, tundra, ice). Clouds are a separate layer that drifts over the surface.
+	Earth(x, y, z, lat, lon) {
 		const S = SB.Earth, alat = Math.abs(lat) / DEG;
 		const h = fbm(x * 1.8, y * 1.8, z * 1.8, 6, 11);
 		const c0 = fbm(x * 2.6, y * 2.6, z * 5.5, 5, 14);
@@ -113,7 +138,7 @@ const SURFACE = {
 		let col, spec = 0, lights = 0;
 
 		// Land
-		if (h > S.land) {
+		if (landAt(LAND.land, lat, lon) + (h - 0.5) * S.coastNoise > 0.5) {
 			const veg = fbm(x * 4, y * 4, z * 4, 4, 12), db = S.desertLat;
 			const dry = clamp(smooth(db[0], db[1], alat) * (1 - smooth(db[2], db[3], alat)) * 1.2 + (veg - 0.5) * 1.6, 0, 1);
 			col = mix3(S.forest, S.desert, dry);
@@ -124,7 +149,7 @@ const SURFACE = {
 		} else {
 
 			// Ocean: lighter near coasts, deeper blue offshore, shiny (spec = 1), with polar sea ice
-			col = mix3(S.shallow, S.deep, smooth(0.52, 0.42, h));
+			col = mix3(S.shallow, S.deep, smooth(0.3, 0.05, landAt(LAND.near, lat, lon) + (h - 0.5) * 0.3));
 			spec = 1;
 			if (alat > S.seaIceLat) { col = S.seaIce; spec = 0; }
 		}
