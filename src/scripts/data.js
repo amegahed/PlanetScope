@@ -372,10 +372,13 @@ const SOLAR_DATA = (() => {
 		},
 
 		// Ring lighting (all ring styles). Sunlit face: brightness runs from sunlitMin (Sun grazing the rings) up to 1,
-		// reaching full brightness quickly as the Sun climbs (sunAngleGain). Shadowed face: unlit, plus unlitThin more where the rings
-		// are thin (sunlight filters through). shadow = how dark the planet's shadow on the rings is (0-1);
-		// shadowSoftness = width of the shadow's edge (planet radii)
-		ringLighting: { sunlitMin: 0.4, sunAngleGain: 5, unlit: 0.08, unlitThin: 0.25, shadow: 0.9, shadowSoftness: 0.02 },
+		// reaching full brightness quickly as the Sun climbs (sunAngleGain). Unlit face: lit only by sunlight that filters
+		// through, by the physics of single scattering, so thin rings glow almost as brightly as from the sunlit side and dense
+		// ones (Saturn's B ring) stay dark; unlitGain scales it (1 = as calculated; ring particles scatter more light back
+		// toward the Sun than through, so the real figure is somewhat lower); planetshine = light reflected onto the rings from
+		// the planet (brightness at the planet's edge, fading with the square of the distance).
+		// shadow = how dark the planet's shadow on the rings is (0-1); shadowSoftness = width of the shadow's edge (planet radii)
+		ringLighting: { sunlitMin: 0.4, sunAngleGain: 5, unlitGain: 0.8, planetshine: 0.04, shadow: 0.9, shadowSoftness: 0.02 },
 
 		// Long-period comet that now and then dives in, whips around the Sun and heads back out.
 		// Its motion is physically real: a Kepler orbit in AU and days (like the planets' periods), with its distance drawn on the same

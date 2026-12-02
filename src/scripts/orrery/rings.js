@@ -77,6 +77,30 @@ function ringViewOpacity(kind, mu) {
 	return v.op;
 }
 
+// Brightness of the rings' unlit face, relative to how bright the sunlit face would look from the same angles, for each
+// entry of the lookup table (single scattering: sunlight that reaches the far side by bouncing off one ring particle).
+// mu0 / mu = sines of the Sun's and the view's angles to the ring plane. Reflected light (the sunlit face) goes as
+// mu0 / (mu0 + mu) * (1 - e^(-tau (1/mu0 + 1/mu))); transmitted light (the unlit face) as mu0 / (mu0 - mu) * (e^(-tau/mu0) - e^(-tau/mu)).
+// Their ratio is 1 for thin rings (they glow about equally from both sides) and falls toward 0 for dense ones.
+const RING_UNLIT = {};
+function ringUnlitRatio(kind, mu0, mu) {
+	let v = RING_UNLIT[kind];
+	if (!v) v = RING_UNLIT[kind] = { mu0: -1, mu: -1, k: new Float32Array(RING_LUT_N) };
+	mu0 = Math.max(mu0, 0.01); mu = Math.max(mu, 0.01);
+	if (Math.abs(v.mu0 - mu0) > 1e-4 || Math.abs(v.mu - mu) > 1e-4) {
+		const lut = RING_LUT[kind], near = Math.abs(mu0 - mu) < 1e-4;
+		for (let i = 0; i < RING_LUT_N; i++) {
+			const tau = lut[i * 4];
+			if (tau < 1e-6) { v.k[i] = 1; continue; }
+			const R = mu0 / (mu0 + mu) * (1 - Math.exp(-tau * (1 / mu0 + 1 / mu)));
+			const T = near ? tau / mu * Math.exp(-tau / mu) : mu0 / (mu0 - mu) * (Math.exp(-tau / mu0) - Math.exp(-tau / mu));
+			v.k[i] = Math.min(1, T / R);
+		}
+		v.mu0 = mu0; v.mu = mu;
+	}
+	return v.k;
+}
+
 // Each pixel's view ray is intersected with the ring plane. The hit point gives the ring radius (opacity, color),
 // which side of the planet it is on (drawn behind or in front), and an exact soft-edged test against the planet's shadow.
 // Renders into two offscreen canvases: p.rb (ring behind the planet) and p.rf (in front).
@@ -98,9 +122,10 @@ function renderRings(p, rp, L) {
 	// Skip when the rings are seen exactly edge-on (they'd be invisible anyway)
 	if (Math.abs(tn) > 0.004) {
 
-		// Are we looking at the sunlit face of the rings? The unlit face is much darker.
+		// Are we looking at the sunlit face of the rings? The unlit face only gets the light that filters through (see ringUnlitRatio)
 		const lit = dot3(L, Nr), sunlit = lit * tn > 0, sunAng = Math.min(1, Math.abs(lit) * RING_LIGHT.sunAngleGain);
-		const { sunlitMin, unlit, unlitThin, shadow, shadowSoftness } = RING_LIGHT;
+		const { sunlitMin, unlitGain, planetshine, shadow, shadowSoftness } = RING_LIGHT;
+		const sunK = sunlitMin + (1 - sunlitMin) * sunAng, unlitK = sunlit ? null : ringUnlitRatio(kind, Math.abs(lit), Math.abs(tn));
 		const Lx = L[0], Ly = L[1], Lz = L[2], px = 2 * ext / n;
 		const opv = ringViewOpacity(kind, Math.abs(tn));    // opacity at this viewing slant (more solid at shallow angles)
 		for (let j = 0; j < n; j++) {
@@ -117,7 +142,8 @@ function renderRings(p, rp, L) {
 				if (rho <= RING_MIN || rho >= RING_MAX) continue;
 				const li = lutIndex(rho), op = opv[li >> 2];
 				if (op < 0.005) continue;
-				const bright = !state.lighting ? 1 : sunlit ? sunlitMin + (1 - sunlitMin) * sunAng : unlit + unlitThin * (1 - op);    // Shading off: evenly lit
+				// Shading off: evenly lit. Unlit face: the light that filters through, plus a little light reflected from the planet
+				const bright = !state.lighting ? 1 : sunlit ? sunK : sunK * unlitGain * unlitK[li >> 2] + planetshine / (rho * rho);
 
 				// Planet's shadow: points on the night side whose distance from the Sun-planet axis is under one radius, with a soft edge
 				const sd = Px * Lx + Py * Ly + Pz * Lz;
