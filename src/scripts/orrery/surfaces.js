@@ -66,11 +66,27 @@ const CR_MERC = craterSet(SURF.craters.Mercury), CR_MOON = craterSet(SURF.crater
 const CR_GANY = craterSet(SURF.craters.Ganymede), CR_CALL = craterSet(SURF.craters.Callisto);
 const CR_MIRA = craterSet(SURF.craters.Miranda), CR_ARIE = craterSet(SURF.craters.Ariel), CR_UMBR = craterSet(SURF.craters.Umbriel);
 const CR_TITA = craterSet(SURF.craters.Titania), CR_OBER = craterSet(SURF.craters.Oberon);
+const CR_MIMA = craterSet(SURF.craters.Mimas), CR_ENCE = craterSet(SURF.craters.Enceladus), CR_TETH = craterSet(SURF.craters.Tethys);
+const CR_DION = craterSet(SURF.craters.Dione), CR_RHEA = craterSet(SURF.craters.Rhea), CR_IAPE = craterSet(SURF.craters.Iapetus);
+
+// A point on a moon's map, from latitude and west longitude (degrees), as a unit vector. A tidally locked moon's map has
+// longitude 0 facing its planet, and its leading side (90° W) along -y, its trailing side (270° W) along +y.
+const westDir = (lat, lonW) => { const a = lat * DEG, o = -lonW * DEG; return [Math.cos(a) * Math.cos(o), Math.cos(a) * Math.sin(o), Math.sin(a)]; };
+
+// One giant crater (settings { lat, lon (° W), radius (°) }): a darker floor, a bright rim and a bright central peak
+// (peak = its size, in crater radii)
+function bigCrater(col, x, y, z, C, R, peak) {
+	const k = Math.acos(clamp(x * C[0] + y * C[1] + z * C[2], -1, 1)) / R;
+	if (k >= CRATER.rimEnd) return col;
+	const f = k < peak ? CRATER.rim : k < CRATER.rimStart ? CRATER.floor + CRATER.floorRise * k : CRATER.rim;
+	return col.map(v => v * f);
+}
 
 // One function per body. Each receives a point on the unit sphere (x, y, z) plus its latitude and longitude
 // in radians, and returns { c: [r, g, b] } albedo color. Earth also returns e: [ocean shine, city lights, cloud cover].
 // Colors, feature positions and latitude bands come from SOLAR_DATA.surfaces.bodies (see data.js); the noise patterns are here.
 const SB = SURF.bodies;
+const MIMAS_BIG = westDir(SB.Mimas.big.lat, SB.Mimas.big.lon), TETHYS_BIG = westDir(SB.Tethys.big.lat, SB.Tethys.big.lon);
 
 // Elliptical feature (storm, plain) from settings { lat, lon, width, height } in degrees: < 1 inside, 1 on the edge
 const ellipse = (f, lat, lon) => (wrapPi(lon - f.lon * DEG) / (f.width * DEG)) ** 2 + ((lat - f.lat * DEG) / (f.height * DEG)) ** 2;
@@ -274,6 +290,54 @@ const SURFACE = {
 		return { c: cratered(col, x, y, z, CR_CALL) };
 	},
 
+	// Mimas: grey and crater-saturated, with the giant crater Herschel
+	Mimas(x, y, z) {
+		const S = SB.Mimas, n = fbm(x * 2.5, y * 2.5, z * 2.5, 4, 131), f = fbm(x * 8, y * 8, z * 8, 3, 132);
+		const col = mix3(S.grey, S.dark, smooth(0.4, 0.7, n) * 0.5).map(v => v * (0.94 + 0.12 * f));
+		return { c: bigCrater(cratered(col, x, y, z, CR_MIMA), x, y, z, MIMAS_BIG, S.big.radius * DEG, S.peak) };
+	},
+
+	// Enceladus: brilliant white, lightly cratered in the north, with four parallel bluish tiger stripes near the south pole
+	Enceladus(x, y, z, lat) {
+		const S = SB.Enceladus, n = fbm(x * 3, y * 3, z * 3, 4, 137), w = fbm(x * 4, y * 4, z * 4, 3, 138);
+		let col = mix3(S.ice, S.shade, smooth(0.45, 0.7, n) * 0.6);
+		col = mix3(col, cratered(col, x, y, z, CR_ENCE), smooth(0, 30, lat / DEG));    // craters only on the older northern plains
+		const south = smooth(S.stripeLat + 5, S.stripeLat - 5, lat / DEG);
+		const t = (x * 0.8 + y * 0.6) * 3.5 + 0.5 + (w - 0.5) * 0.5, line = Math.round(t);
+		const stripe = line >= -1 && line <= 2 ? 1 - smooth(0, S.stripeWidth, Math.abs(t - line) / 3.5) : 0;
+		col = mix3(col, S.stripes, south * (0.15 + 0.85 * stripe));
+		return { c: col };
+	},
+
+	// Tethys: bright ice, a little darker on its trailing side, with the giant crater Odysseus and the canyon Ithaca Chasma
+	// running along the great circle 90° from it
+	Tethys(x, y, z) {
+		const S = SB.Tethys, n = fbm(x * 2.5, y * 2.5, z * 2.5, 4, 139), w = fbm(x * 3, y * 3, z * 3, 3, 140);
+		let col = mix3(S.ice, S.trailing, smooth(-0.3, 0.7, y + (n - 0.5) * 0.6)).map(v => v * (0.95 + 0.1 * n));
+		col = cratered(col, x, y, z, CR_TETH);
+		const C = TETHYS_BIG, off = Math.abs(Math.asin(clamp(x * C[0] + y * C[1] + z * C[2], -1, 1))) / DEG + (w - 0.5) * 6;
+		col = mix3(col, S.canyon, (1 - smooth(S.canyonWidth * 0.5, S.canyonWidth, off)) * smooth(0.35, 0.45, w) * 0.85);
+		return { c: bigCrater(col, x, y, z, C, S.big.radius * DEG, S.peak) };
+	},
+
+	// Dione: bright, cratered leading side; darker trailing side laced with bright wisps (ice cliffs)
+	Dione(x, y, z) { return { c: wispyIce(SB.Dione, x, y, z, CR_DION, 149, 0.9) }; },
+
+	// Rhea: the same, brighter and more cratered, with fainter wisps
+	Rhea(x, y, z) { return { c: wispyIce(SB.Rhea, x, y, z, CR_RHEA, 151, 0.6) }; },
+
+	// Iapetus: coal-dark Cassini Regio over the leading side, an oval reaching darkLat° from the equator with a ragged edge;
+	// bright ice elsewhere, and a thin equatorial ridge across the dark side
+	Iapetus(x, y, z, lat, lon) {
+		const S = SB.Iapetus, n = fbm(x * 3, y * 3, z * 3, 5, 157), f = fbm(x * 9, y * 9, z * 9, 3, 158);
+		const dl = wrapPi(lon - 1.5 * Math.PI) / DEG, la = lat / DEG;
+		const e = (dl / 110) ** 2 + (la / S.darkLat) ** 2 + (n - 0.5) * 1.2;
+		const dark = 1 - smooth(0.8, 1.0, e);
+		let col = mix3(S.bright, S.dark, dark).map(v => v * (0.92 + 0.16 * f));
+		col = cratered(col, x, y, z, CR_IAPE);
+		return { c: mix3(col, S.ridge, dark * (1 - smooth(0.6, 1.4, Math.abs(la))) * 0.8) };
+	},
+
 	// Titan: smooth orange haze with faint bands and a darker north polar hood
 	Titan(x, y, z, lat) {
 		const S = SB.Titan, w = fbm(x * 2, y * 2, z * 2, 3, 101);
@@ -332,6 +396,17 @@ const SURFACE = {
 		return { c: col };
 	},
 };
+
+// Dione and Rhea: leading side bright, trailing side darker with bright wisps (thin, branching lines where noise crosses
+// its midpoint), craters everywhere (wisp = how strong the wisps are, 0-1)
+function wispyIce(S, x, y, z, craters, seed, wisp) {
+	const n = fbm(x * 2.5, y * 2.5, z * 2.5, 4, seed), l = fbm(x * 1.6, y * 1.6, z * 1.6, 3, seed + 1), l2 = fbm(x * 2.6, y * 2.6, z * 2.6, 3, seed + 2);
+	const trail = smooth(-0.2, 0.6, y + (n - 0.5) * 0.5);
+	let col = mix3(S.ice, S.trailing, trail).map(v => v * (0.94 + 0.12 * n));
+	const w = Math.max(1 - smooth(0, 0.012, Math.abs(l - 0.5)), 0.6 * (1 - smooth(0, 0.01, Math.abs(l2 - 0.5))));
+	col = mix3(col, S.wisps, w * trail * wisp);
+	return cratered(col, x, y, z, craters);
+}
 
 // Run a SURFACE function for every texel and store the results.
 // alb = albedo colors (RGB floats); ex = Earth's extra channels, or null for other bodies.

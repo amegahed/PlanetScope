@@ -56,7 +56,7 @@ const SOLAR_DATA = (() => {
 		// with distance; 36 matches the original look. trueOrbits / rotationsToScale / planetsToScale = the Scale card's toggles;
 		// exaggeration = size exaggeration (between scale.minExaggeration and maxExaggeration).
 		initial: {
-			playing: true, speed: 4,
+			playing: true, speed: 1,
 			labels: true, stars: true, constellations: false, moons: true, comets: true, orbits: true,
 			center: 'Sun', fieldOfView: 45, lighting: true,
 			trueOrbits: false, rotationsToScale: false, planetsToScale: false, exaggeration: 5,
@@ -291,8 +291,20 @@ const SOLAR_DATA = (() => {
 				about: 'The largest moon in the solar system, bigger than Mercury, and the only one with its own magnetic field.' },
 			Callisto: { type: 'Moon of Jupiter', temperature: 'About −139 °C',
 				about: 'One of the most heavily cratered surfaces known, ancient and almost unchanged for four billion years.' },
+			Mimas: { type: 'Moon of Saturn', temperature: 'About −209 °C',
+				about: 'Scarred by the crater Herschel, a third as wide as Mimas itself; its pull clears the Cassini Division in Saturn\'s rings.' },
+			Enceladus: { type: 'Moon of Saturn', temperature: 'About −198 °C',
+				about: 'The brightest world in the solar system: geysers from "tiger stripe" cracks near its south pole spray its hidden ocean into space.' },
+			Tethys: { type: 'Moon of Saturn', temperature: 'About −187 °C',
+				about: 'Almost pure water ice, with the huge crater Odysseus and the canyon Ithaca Chasma, which runs most of the way around it.' },
+			Dione: { type: 'Moon of Saturn', temperature: 'About −186 °C',
+				about: 'Cratered ice, its trailing side laced with bright cliffs of fractured ice; it may hide an ocean beneath its crust.' },
+			Rhea: { type: 'Moon of Saturn', temperature: 'About −197 °C',
+				about: 'Saturn\'s second-largest moon, an old, cratered ball of ice and a little rock, with bright fractures on its trailing side.' },
 			Titan: { type: 'Moon of Saturn', temperature: 'About −179 °C',
 				about: 'The only moon with a thick atmosphere, and the only other world known to have lakes and rain, of methane.' },
+			Iapetus: { type: 'Moon of Saturn', temperature: 'About −173 °C (warmer on its dark side)',
+				about: 'Two-toned: the side facing forward along its orbit is as dark as coal, the other as bright as snow, and a ridge 20 km high runs along its equator.' },
 			Miranda: { type: 'Moon of Uranus', temperature: 'About −187 °C',
 				about: 'A patchwork of strange terrains, with Verona Rupes, a cliff about 20 km high, perhaps the tallest in the solar system.' },
 			Ariel: { type: 'Moon of Uranus', temperature: 'About −213 °C',
@@ -368,7 +380,7 @@ const SOLAR_DATA = (() => {
 		// Long-period comet that now and then dives in, whips around the Sun and heads back out.
 		// Its motion is physically real: a Kepler orbit in AU and days (like the planets' periods), with its distance drawn on the same
 		// stylized scale as the planets (between their orbitRadius values). So it crawls when far out and races past the Sun.
-		// Timing is in simulated days, so it follows the speed slider and stops when paused (at the default 4 days/s, 4 days = 1 second):
+		// Timing is in simulated days, so it follows the speed slider and stops when paused (at the default 1 day/s, 1 day = 1 second):
 		// firstDelay = wait before the first one, minGap / maxGap = random wait between passes.
 		// Orbit: perihelionAU = closest approach to the Sun (AU; Mercury is at 0.39), eccentricity = how stretched the orbit is
 		// (just under 1 for a long-period comet), visibleAU = distance (AU) at which it appears / disappears, fading in and out like a
@@ -471,10 +483,30 @@ const SOLAR_DATA = (() => {
 				orbit: { a: 1882700, ref: [268.7, 64.8], e: 0.007, w: 43.8, M: 87.4, i: 0.3, node: 309.1, P: 16.689018, n: 21.5710715, Papsis: 277.921, Pnode: 577.264 },
 				shading: { spin: 0, limb: 0.08, atmo: null, atmoK: 0 } },
 
-			// Saturn's largest moon, wrapped in thick orange haze; it orbits outside the rings, in their plane
-			{ name: 'Titan', parent: 'Saturn', distance: 46, r: 2.5, km: 2575, minPixels: 1.8, realSpeed: true,
+			// Saturn's seven largest moons. All but Iapetus orbit in the rings' plane, outside them (the inner five are packed
+			// closer together than they really are); Iapetus's orbit is tilted about 15° to it. Their Laplace planes are given.
+			{ name: 'Mimas', parent: 'Saturn', distance: 40, r: 0.8, km: 198, minPixels: 1, realSpeed: true,
+				orbit: { a: 186000, ref: [40.6, 83.5], e: 0.020, w: 160.4, M: 275.3, i: 1.6, node: 66.2, P: 0.942422, Papsis: 0.493, Pnode: 0.986 },
+				shading: { spin: 0, limb: 0.08, atmo: null, atmoK: 0 } },
+			{ name: 'Enceladus', parent: 'Saturn', distance: 42.5, r: 0.9, km: 252, minPixels: 1, realSpeed: true,
+				orbit: { a: 238400, ref: [40.6, 83.5], e: 0.005, w: 119.5, M: 57.0, i: 0.0, node: 0.0, P: 1.370218, Papsis: 2.916, Pnode: 0 },
+				shading: { spin: 0, limb: 0.05, atmo: null, atmoK: 0 } },
+			{ name: 'Tethys', parent: 'Saturn', distance: 45, r: 1.25, km: 531, minPixels: 1.2, realSpeed: true,
+				orbit: { a: 295000, ref: [40.6, 83.5], e: 0.001, w: 335.3, M: 0.0, i: 1.1, node: 273.0, P: 1.887802, Papsis: 0.005, Pnode: 4.982 },
+				shading: { spin: 0, limb: 0.06, atmo: null, atmoK: 0 } },
+			{ name: 'Dione', parent: 'Saturn', distance: 48, r: 1.3, km: 561, minPixels: 1.2, realSpeed: true,
+				orbit: { a: 377700, ref: [40.6, 83.5], e: 0.002, w: 116.0, M: 212.0, i: 0.0, node: 0.0, P: 2.736916, Papsis: 11.698, Pnode: 0 },
+				shading: { spin: 0, limb: 0.07, atmo: null, atmoK: 0 } },
+			{ name: 'Rhea', parent: 'Saturn', distance: 51.5, r: 1.55, km: 764, minPixels: 1.3, realSpeed: true,
+				orbit: { a: 527200, ref: [40.6, 83.5], e: 0.001, w: 44.3, M: 31.5, i: 0.3, node: 133.7, P: 4.517503, Papsis: 33.939, Pnode: 35.775 },
+				shading: { spin: 0, limb: 0.07, atmo: null, atmoK: 0 } },
+			// The largest, wrapped in thick orange haze
+			{ name: 'Titan', parent: 'Saturn', distance: 56, r: 2.5, km: 2575, minPixels: 1.8, realSpeed: true,
 				orbit: { a: 1221900, ref: [36.4, 84.0], e: 0.029, w: 78.3, M: 11.7, i: 0.3, node: 78.6, P: 15.945448, Papsis: 346.680, Pnode: 687.370 },
 				shading: { spin: 0, limb: 0.3, atmo: [1, 0.72, 0.38], atmoK: 0.6 } },
+			{ name: 'Iapetus', parent: 'Saturn', distance: 63, r: 1.5, km: 735, minPixels: 1.3, realSpeed: true,
+				orbit: { a: 3561700, ref: [288.7, 78.9], e: 0.028, w: 254.5, M: 74.8, i: 7.6, node: 86.5, P: 79.331002, Papsis: 1662.900, Pnode: 3130.302 },
+				shading: { spin: 0, limb: 0.08, atmo: null, atmoK: 0 } },
 
 			// Uranus's five large moons. They orbit in its equator plane, so they share its extreme tilt (97.8°) and circle it
 			// almost at right angles to its orbit. Distances are stylized (outside the rings).
@@ -537,6 +569,12 @@ const SOLAR_DATA = (() => {
 				Mars: { seed: 37, count: 25, minRadius: 0.02, maxRadius: 0.08 },
 				Ganymede: { seed: 41, count: 45, minRadius: 0.02, maxRadius: 0.12 },
 				Callisto: { seed: 53, count: 140, minRadius: 0.02, maxRadius: 0.14 },
+				Mimas: { seed: 131, count: 110, minRadius: 0.025, maxRadius: 0.14 },
+				Enceladus: { seed: 137, count: 30, minRadius: 0.02, maxRadius: 0.08 },
+				Tethys: { seed: 139, count: 90, minRadius: 0.02, maxRadius: 0.13 },
+				Dione: { seed: 149, count: 80, minRadius: 0.02, maxRadius: 0.12 },
+				Rhea: { seed: 151, count: 120, minRadius: 0.02, maxRadius: 0.13 },
+				Iapetus: { seed: 157, count: 70, minRadius: 0.025, maxRadius: 0.16 },
 				Miranda: { seed: 61, count: 30, minRadius: 0.03, maxRadius: 0.12 },
 				Ariel: { seed: 67, count: 35, minRadius: 0.02, maxRadius: 0.1 },
 				Umbriel: { seed: 71, count: 110, minRadius: 0.025, maxRadius: 0.15 },
@@ -631,6 +669,32 @@ const SOLAR_DATA = (() => {
 
 				// Dark, heavily cratered surface with bright ice speckles
 				Callisto: { dark: [0.3, 0.27, 0.23], light: [0.42, 0.38, 0.32], speckles: [0.8, 0.78, 0.74] },
+
+				// Saturn's icy moons. A tidally locked moon's leading side (the one facing forward along its orbit) is centred on
+				// longitude 90° W and its trailing side on 270° W; positions here are in degrees west, as on the moons' maps.
+				// big = { lat, lon, radius } a giant crater (degrees), with a central peak; peak = its peak's size (crater radii)
+
+				// Grey, crater-saturated, with the giant crater Herschel on its leading side
+				Mimas: { grey: [0.7, 0.69, 0.67], dark: [0.5, 0.49, 0.48], big: { lat: 1.7, lon: 111.8, radius: 20 }, peak: 0.15 },
+
+				// Brilliant white ice, smooth plains and faint craters in the north, and four bluish "tiger stripe" cracks near the
+				// south pole (stripeLat = the latitude the stripe region reaches up to; stripeWidth = their width)
+				Enceladus: { ice: [0.98, 0.98, 0.98], shade: [0.88, 0.9, 0.92], stripes: [0.55, 0.7, 0.78], stripeLat: -55, stripeWidth: 0.04 },
+
+				// Bright ice with the giant crater Odysseus and the canyon Ithaca Chasma (canyon = its width, degrees), which runs
+				// along the great circle 90° from Odysseus; its trailing side is slightly darker
+				Tethys: { ice: [0.88, 0.87, 0.85], trailing: [0.74, 0.73, 0.72], canyon: [0.6, 0.59, 0.58], canyonWidth: 3,
+					big: { lat: 32.8, lon: 128.9, radius: 24 }, peak: 0.12 },
+
+				// Bright, cratered leading side; darker trailing side with bright wispy ice cliffs
+				Dione: { ice: [0.84, 0.83, 0.81], trailing: [0.54, 0.53, 0.52], wisps: [0.92, 0.92, 0.92] },
+
+				// Like Dione, but brighter, more heavily cratered and with fainter wisps
+				Rhea: { ice: [0.82, 0.81, 0.79], trailing: [0.62, 0.61, 0.6], wisps: [0.9, 0.9, 0.9] },
+
+				// Two-toned: Cassini Regio, coal-dark and reddish-brown, covers the leading side (reaching darkLat° from the
+				// equator); the trailing side and poles are bright ice; a thin ridge runs along the equator
+				Iapetus: { bright: [0.86, 0.84, 0.8], dark: [0.2, 0.13, 0.09], darkLat: 50, ridge: [0.32, 0.24, 0.18] },
 
 				// Featureless orange haze with faint bands and a darker north polar hood
 				Titan: { haze: [0.88, 0.64, 0.32], dark: [0.74, 0.5, 0.24], bands: 4, pole: [0.66, 0.44, 0.24], poleLat: [50, 80] },
