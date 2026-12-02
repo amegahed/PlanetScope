@@ -14,7 +14,7 @@ const SOLAR_DATA = (() => {
 		// minZoom / maxZoom = zoom limits for the wheel, trackpad and pinch.
 		// minTilt / maxTilt = how far dragging can tilt the camera below / above the orbital plane (degrees; keep inside -90..90).
 		view: {
-			azimuth: 60, tilt: 20, zoom: 2,
+			azimuth: 60, tilt: 25, zoom: 2,
 			minZoom: 0.5, maxZoom: 20,
 			minTilt: -90, maxTilt: 90,
 			// Fitting the system to the screen: fitPadding = extra room past Pluto's orbit (scene units);
@@ -119,7 +119,7 @@ const SOLAR_DATA = (() => {
 		},
 
 		// r: stylized radius (scene units; Mercury's orbit is at 62, so keep it well under that)
-		sun: { name: 'Sun', label: 'Sun', r: 40, km: 695700, glow: '#ffc768', url: null,
+		sun: { name: 'Sun', label: 'Sun', r: 30, km: 695700, glow: '#ffc768', url: null,
 			// Sunspots: lat / lon on the Sun's surface (degrees), size = radius as a fraction of the Sun's radius,
 			// group = spots with the same number appear, wander and disappear together.
 			// They turn with the Sun (rotationDays = one turn, in simulated days) and fade toward the edge of the disc.
