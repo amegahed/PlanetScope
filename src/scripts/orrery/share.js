@@ -83,7 +83,10 @@ function showToast(text) {
 // (The Share and Reset buttons are in PlanetScope's header; a page that embeds the orrery without them just skips them.)
 document.getElementById('shareView')?.addEventListener('click', async () => {
 	const url = viewLink();
-	if (navigator.share && window.matchMedia('(hover: none) and (pointer: coarse)').matches) {
+	// The share sheet only for a web address: Chrome kills the tab (RESULT_CODE_KILLED_BAD_MESSAGE) when asked to share a
+	// file:// link, as when the page is opened from disk with a phone emulated
+	const web = /^https?:$/.test(location.protocol);
+	if (web && navigator.share && window.matchMedia('(hover: none) and (pointer: coarse)').matches) {
 		try { await navigator.share({ title: document.title, url }); return; } catch (err) { if (err && err.name === 'AbortError') return; }
 	}
 	try { await navigator.clipboard.writeText(url); showToast('Link to this view copied'); }
