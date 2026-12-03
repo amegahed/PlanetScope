@@ -61,7 +61,7 @@ PlanetScope was intended to show the current planetary positions and also to be 
 ### Interface
 
 - Light and dark themes, and a full screen mode
-- A reset button that returns the view and display options to their starting settings (leaving the date and speed alone)
+- A reset button that returns the camera to its starting angle, zoom and center (leaving every other setting alone)
 - Controls slide up from the bottom of the screen when needed and tuck away when not
 - Works on phones and tablets, and can be added to the home screen as an app
 - An About box (click the logo) with tips on using the app and credits

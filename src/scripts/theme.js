@@ -1,7 +1,7 @@
 // Light / dark theme. Loaded in <head> so the theme is applied before the page paints (no flash).
 // The choice is saved in localStorage; with no saved choice, the theme defaults to dark.
 (function () {
-	const KEY = 'orrery.theme';    // saved with the app's other settings (orrery.*), so the Reset button clears it too
+	const KEY = 'orrery.theme';    // saved with the app's other settings (orrery.*), but the Reset button keeps it
 	const root = document.documentElement;
 
 	function saved() {
@@ -28,7 +28,6 @@
 		const btn = document.getElementById('themeToggle');
 		if (!btn) return;
 		apply(root.dataset.theme);
-		document.addEventListener('orrery-reset', () => apply('dark'));    // the header's Reset button (saved choice already cleared)
 		btn.addEventListener('click', () => {
 			const theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
 			try { localStorage.setItem(KEY, theme); } catch (e) { /* storage unavailable: still switch for this visit */ }

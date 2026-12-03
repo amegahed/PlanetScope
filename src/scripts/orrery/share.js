@@ -93,46 +93,11 @@ document.getElementById('shareView')?.addEventListener('click', async () => {
 	catch (err) { window.prompt('Copy this link to share the view:', url); }
 });
 
-// Reset button (header): returns the view to its first-visit defaults (SOLAR_DATA.initial) and forgets the saved choices
-// for it: the camera, center and field of view, the scale and display options and the theme. The time is left alone: the
-// date, speed, play / pause and Reverse, and their saved settings (TIME_KEYS). It works in place, without reloading the
-// page, so the browser stays in full screen (a reload would leave it, and only a click can enter it again). The view glides
-// back: the camera, center and field of view together over CENTER_GLIDE seconds (as Reset view does, and as long as
-// clicking a body takes to center on it), the scale options with their usual transitions. The display options and theme switch at once.
-const FOV_GLIDE = CENTER_GLIDE, TIME_KEYS = ['orrery.speed', 'orrery.playing'];
-let fovGlide = 0;
-function glideFov(to) {
-	cancelAnimationFrame(fovGlide);
-	if (reduced) { state.fov = to; syncFov(); return; }
-	const from = state.fov, t0 = performance.now();
-	const step = now => {
-		const u = clamp((now - t0) / (FOV_GLIDE * 1000), 0, 1);
-		state.fov = from + (to - from) * u * u * (3 - 2 * u); syncFov();
-		if (u < 1) fovGlide = requestAnimationFrame(step);
-	};
-	fovGlide = requestAnimationFrame(step);
-}
+// Reset button (header): the same as Reset view in the controls (controls.js, and the R key): the camera glides back to its
+// starting angle, tilt and zoom and recenters, over CENTER_GLIDE seconds. Nothing else changes: the time, the field of view,
+// the scale and display options and the theme, and their saved settings, are left as they are. Any shared link is dropped
+// from the address, since it no longer describes the view.
 document.getElementById('resetAll')?.addEventListener('click', () => {
-	try {
-		for (const key of Object.keys(localStorage)) if (key.startsWith('orrery.') && !TIME_KEYS.includes(key)) localStorage.removeItem(key);
-	} catch (err) { /* storage unavailable: nothing saved to clear */ }
-	history.replaceState(null, '', location.pathname + location.search);    // drop any shared link from the address
-	const I = INITIAL;
-
-	// Display options: at once
-	const on = { labels: I.labels, stars: I.stars, constellations: I.constellations, moons: I.moons !== false,
-		comets: I.comets !== false, orbits: I.orbits !== false, shading: I.lighting !== false };
-	for (const k of Object.keys(SHOW)) { state[SHOW[k]] = !!on[k]; SHOW_BTN[k].setAttribute('aria-pressed', state[SHOW[k]]); }
-
-	// Scale options: the orbit and size transitions run from where they are (stepOrbitMix / stepSizeMix)
-	state.trueOrbits = !!I.trueOrbits; state.toScale = !!I.planetsToScale; state.rotationsToScale = !!I.rotationsToScale;
-	orbitsBtn.setAttribute('aria-pressed', state.trueOrbits); rotationsBtn.setAttribute('aria-pressed', state.rotationsToScale);
-	state.exaggeration = I.exaggeration; exagIn.value = (Math.log(I.exaggeration) - exLo) / (exHi - exLo) * 100;
-	syncScale();
-
-	// The view glides back: camera angle, zoom and center (as Reset view) and field of view
+	history.replaceState(null, '', location.pathname + location.search);
 	document.getElementById('reset').click();
-	glideFov(I.fieldOfView ?? 45);
-	hideInfo();
-	document.dispatchEvent(new Event('orrery-reset'));    // theme.js returns to the default theme
 });
