@@ -113,7 +113,7 @@ function drawRock({ b, q, d }) {
 
 // The Sun's data plus its screen position/radius (sx, sy, sr), which drawSun fills in for hover/click hit-testing
 const SUN = { ...SOLAR_DATA.sun, sx: -1e9, sy: -1e9, sr: 0 };
-SUN.flat = SUN.glow; SUN.flatFill = shade(SUN.glow);    // flat look with Shading off
+SUN.flat = SUN.glow;    // flat look with Shading off
 SUN.r0 = SUN.r;
 
 // Body sizes: stylized, or (To scale) true size relative to the Sun times the exaggeration. Moons sit farther out

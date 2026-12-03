@@ -8,7 +8,8 @@
 // spin = rotation angle.
 function renderBody(b, X, Y, rp, L, spin) {
 	const sh = b.sh, atmo = sh.atmo, aK = sh.atmoK, limb = sh.limb, E = atmo ? LIGHT.atmosphereExtent : 1.0; // how far the atmosphere glow extends past the edge (in planet radii)
-	const { gamma, ambient, ringShadow, rimPower, rimDaySide, haloPower, haloDaySide, haloStrength } = LIGHT;
+	const { gamma, ringShadow, rimPower, rimDaySide, haloPower, haloDaySide, haloStrength } = LIGHT;
+	const ambient = sceneAmbient;    // light on the night side: follows the theme (readSceneColors)
 	const { cloudColor: CC, glint, glintSharpness, glintColor: GC, lightsColor: LC, lightsDusk, lightsUnderCloud } = EARTH_FX;
 
 	// Offscreen canvas size in device pixels, capped at render.maxBodyTexture so close zooms stay fast (it's scaled up when drawn)
@@ -216,15 +217,24 @@ function drawMoon(m, t) {
 	}
 }
 
-// Shading off: a flat disc filled with a darker shade of the body's color (b.flatFill), outlined in the color itself (b.flat).
+// Shading off: a flat disc filled with a darker shade of the body's color (flatFill), outlined in the color itself (b.flat).
 // The outline is up to 2px wide, thinner on tiny bodies so it doesn't swallow them. hl = hovered: filled with the outline
 // color (the outline stays the same width).
 function drawFlat(b, x, y, r, hl) {
 	const w = Math.min(2, r * 0.4);
-	ctx.fillStyle = hl ? b.flat : b.flatFill;
+	ctx.fillStyle = hl ? b.flat : flatFill(b);
 	ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
 	ctx.strokeStyle = b.flat; ctx.lineWidth = w;
 	ctx.beginPath(); ctx.arc(x, y, Math.max(0, r - w / 2), 0, TAU); ctx.stroke();
+}
+
+// The flat look's fill: the body's color at the theme's shade of its brightness (flatShade), worked out again only when that changes
+function flatFill(b) {
+	if (b.flatFillShade !== flatShade) {
+		b.flatFillShade = flatShade;
+		b.flatFill = `rgb(${toRGB(b.flat).map(v => Math.round(v * flatShade)).join(',')})`;
+	}
+	return b.flatFill;
 }
 
 // Text label with a dark outline so it stays readable over anything
@@ -241,7 +251,7 @@ function label(text, x, y, color, strong, body) {
 
 // Scene colors that change with the light / dark theme, read each frame from the scene's CSS variables (styles.css, .orrery).
 // Any variable that's missing keeps the data.js default (the dark look).
-let orbitColor = ORB.color, glowBlend = null;
+let orbitColor = ORB.color, glowBlend = null, sceneAmbient = LIGHT.ambient, flatShade = FLAT_SHADE;
 function readSceneColors(css) {
 	const v = name => css.getPropertyValue(name).trim();
 	STAR_COLOR = cssRGB(v('--scene-star')) || STAR.color.join(',');
@@ -254,6 +264,10 @@ function readSceneColors(css) {
 	BELT_COLOR = cssRGB(v('--scene-belt')) || BELT_CFG.color.join(',');
 	orbitColor = v('--scene-orbit') || ORB.color;
 	glowBlend = v('--scene-glow-blend') || null;    // 'lighter' adds light (dark sky); 'source-over' paints normally (light sky)
+	const amb = parseFloat(v('--scene-ambient'));
+	sceneAmbient = Number.isFinite(amb) ? amb : LIGHT.ambient;    // night-side light (data.js lighting.ambient unless the theme sets it)
+	const fs = parseFloat(v('--scene-flat-shade'));
+	flatShade = Number.isFinite(fs) ? fs : FLAT_SHADE;    // Shading off: the fill's brightness (bodies.js FLAT_SHADE unless the theme sets it)
 }
 
 // '#rrggbb' + alpha -> 'rgba(...)' string

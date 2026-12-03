@@ -619,6 +619,10 @@ a.icon-button {
 	--scene-orbit: rgba(60, 80, 150, 0.22);
 	--scene-belt: rgb(135, 115, 90);
 	--scene-glow-blend: source-over;
+	--scene-ambient: 0.4;
+	/* light on the planets' and moons' night sides (data.js lighting.ambient in the dark theme): paler, to suit the pale sky */
+	--scene-flat-shade: 0.8;
+	/* Shading off: the discs' fill at this much of the body's color's brightness (bodies.js FLAT_SHADE, 0.5, in the dark theme) */
 }
 
 .orrery *,

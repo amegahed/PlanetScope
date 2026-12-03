@@ -42,10 +42,10 @@ function averageColor(alb) {
 	const n = alb.length / 3;
 	return `rgb(${sum.map(v => Math.round(v / n * 255)).join(',')})`;
 }
-// Fill for the flat look: the same color at FLAT_SHADE of its brightness
+// Colors for the flat look (Shading off): the outline is a planet's glow color or a moon's average surface color (the Sun's
+// is set where it's defined, in draw.js). The fill is the same color at FLAT_SHADE of its brightness, or at the theme's
+// --scene-flat-shade (render.js, flatFill).
 const FLAT_SHADE = 0.5;
 const toRGB = c => c[0] === '#' ? [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)) : c.match(/\d+/g).slice(0, 3).map(Number);
-const shade = c => `rgb(${toRGB(c).map(v => Math.round(v * FLAT_SHADE)).join(',')})`;
 PLANETS.forEach(p => { p.flat = p.glow; });
 MOONS.forEach(m => { m.flat = averageColor(m.alb); });
-for (const b of [...PLANETS, ...MOONS]) b.flatFill = shade(b.flat);    // the Sun's are set where it's defined, below
