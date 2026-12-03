@@ -319,6 +319,8 @@ const SOLAR_DATA = (() => {
 				about: 'The outermost of Uranus\'s large moons, old and heavily cratered, with dark-floored craters.' },
 			Triton: { type: 'Moon of Neptune', temperature: 'About −235 °C, among the coldest surfaces measured',
 				about: 'Orbits backwards, so it is probably a captured Kuiper Belt object; nitrogen geysers erupt from its icy surface.' },
+			Charon: { type: 'Moon of Pluto', temperature: 'About −220 °C',
+				about: 'Half as wide as Pluto, so big that the two circle a point between them, each always showing the other the same face. Its red north pole is stained by gas escaping from Pluto.' },
 		},
 
 		// Photos on the information card: images/photos/<name in lower case>.jpg (at most 400 pixels tall; public domain, from
@@ -380,6 +382,8 @@ const SOLAR_DATA = (() => {
 				source: 'https://commons.wikimedia.org/wiki/File:Voyager_2_picture_of_Oberon.jpg' },
 			Triton: { caption: 'Voyager 2, 1989', credit: 'NASA/JPL/USGS',
 				source: 'https://commons.wikimedia.org/wiki/File:Triton_moon_mosaic_Voyager_2_(large).jpg' },
+			Charon: { caption: 'New Horizons, 2015', credit: 'NASA/JHUAPL/SwRI',
+				source: 'https://commons.wikimedia.org/wiki/File:Charon_in_True_Color_-_High-Res.jpg' },
 		},
 
 		orbitRadius: { Mercury: 62, Venus: 94, Earth: 124, Mars: 166, Jupiter: 238, Saturn: 316, Uranus: 422, Neptune: 534, Pluto: 620 },
@@ -597,6 +601,14 @@ const SOLAR_DATA = (() => {
 			{ name: 'Triton', parent: 'Neptune', distance: 30, r: 2.0, km: 1353, minPixels: 1.5, realSpeed: true,
 				orbit: { a: 354800, ref: 'equator', e: 0.000, w: 0.0, M: 63.0, i: 157.3, node: 177.7, P: 5.876854, Papsis: 675.2, Pnode: 299.4 },
 				shading: { spin: 0, limb: 0.12, atmo: [0.75, 0.85, 1], atmoK: 0.08 } },
+
+			// Pluto's largest moon, half its size. They are locked face to face: Charon orbits in Pluto's equator in the time
+			// Pluto takes to turn (6.387 days), always over the same side (Pluto's prime meridian, the sub-Charon meridian), so its
+			// mean longitude is Pluto's meridian angle (shading.meridian: 302.695° at J2000, 56.3625225°/day).
+			// Drawn to scale with Pluto (r = Pluto's r × 606 / 1188), not with the other moons, so the pair looks as it really does.
+			{ name: 'Charon', parent: 'Pluto', distance: 19, r: 4.5, km: 606, minPixels: 1.2, realSpeed: true,
+				orbit: { a: 19591, ref: 'equator', e: 0.000, w: 0.0, M: 302.695, i: 0.0, node: 0.0, P: 6.3872273, n: 56.3625225, Papsis: 0, Pnode: 0 },
+				shading: { spin: 0, limb: 0.08, atmo: null, atmoK: 0 } },
 		],
 
 		// Planet and moon lighting.
@@ -646,6 +658,7 @@ const SOLAR_DATA = (() => {
 				Umbriel: { seed: 71, count: 110, minRadius: 0.025, maxRadius: 0.15 },
 				Titania: { seed: 79, count: 70, minRadius: 0.02, maxRadius: 0.13 },
 				Oberon: { seed: 83, count: 120, minRadius: 0.025, maxRadius: 0.15 },
+				Charon: { seed: 89, count: 80, minRadius: 0.02, maxRadius: 0.12 },
 			},
 			craterLook: { floor: 0.78, floorRise: 0.12, rim: 1.12, rimStart: 0.85, rimEnd: 1.2 },
 
@@ -783,6 +796,11 @@ const SOLAR_DATA = (() => {
 				// Pinkish south polar cap of nitrogen ice with dark streaks from geysers; bluish-grey "cantaloupe" terrain to the north.
 				// capLat = latitude (degrees) where the cap ends (it reaches up to here from the south pole, with a ragged edge)
 				Triton: { cap: [0.88, 0.78, 0.72], cantaloupe: [0.66, 0.7, 0.7], dimples: [0.56, 0.6, 0.62], streaks: [0.42, 0.34, 0.3], capLat: -5 },
+
+				// Grey ice with a red-brown north polar cap (Mordor Macula, tholins from Pluto's escaping atmosphere), from about capLat
+				// to the pole; a belt of dark canyons near beltLat (canyonWidth = how wide (degrees of latitude)); smoother plains south of it
+				Charon: { grey: [0.62, 0.61, 0.6], dark: [0.5, 0.5, 0.49], plains: [0.56, 0.55, 0.54], canyon: [0.3, 0.29, 0.28],
+					canyonWidth: 2.5, beltLat: 5, cap: [0.44, 0.33, 0.27], capLat: 62 },
 			},
 		},
 	};

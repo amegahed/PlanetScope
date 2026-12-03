@@ -68,6 +68,7 @@ const CR_MIRA = craterSet(SURF.craters.Miranda), CR_ARIE = craterSet(SURF.crater
 const CR_TITA = craterSet(SURF.craters.Titania), CR_OBER = craterSet(SURF.craters.Oberon);
 const CR_MIMA = craterSet(SURF.craters.Mimas), CR_ENCE = craterSet(SURF.craters.Enceladus), CR_TETH = craterSet(SURF.craters.Tethys);
 const CR_DION = craterSet(SURF.craters.Dione), CR_RHEA = craterSet(SURF.craters.Rhea), CR_IAPE = craterSet(SURF.craters.Iapetus);
+const CR_CHAR = craterSet(SURF.craters.Charon);
 
 // A point on a moon's map, from latitude and west longitude (degrees), as a unit vector. A tidally locked moon's map has
 // longitude 0 facing its planet, and its leading side (90° W) along -y, its trailing side (270° W) along +y.
@@ -394,6 +395,20 @@ const SURFACE = {
 		const streak = fbm(x * 4, y * 4, z * 18, 3, 122);    // stretched noise: short dark streaks
 		col = mix3(col, S.streaks, smooth(0.64, 0.7, streak) * cap * 0.7);
 		return { c: col };
+	},
+
+	// Charon: grey ice, with a dark red-brown north polar cap (Mordor Macula), a belt of canyons just north of the equator
+	// (Serenity and Mandjet Chasmata), cratered northern terrain (Oz Terra) and smoother, less cratered plains to the south
+	// (Vulcan Planitia)
+	Charon(x, y, z, lat) {
+		const S = SB.Charon, n = fbm(x * 3, y * 3, z * 3, 4, 171), w = fbm(x * 2, y * 2, z * 2, 3, 172), latD = lat / DEG;
+		let col = mix3(S.grey, S.dark, smooth(0.4, 0.7, n) * 0.7);
+		const plains = 1 - smooth(S.beltLat - 6, S.beltLat + 2, latD + (w - 0.5) * 16);    // south of the belt, with a wavy edge
+		col = mix3(cratered(col, x, y, z, CR_CHAR), mix3(col, S.plains, 0.6), plains * 0.75);    // the plains keep few craters
+		const off = latD - S.beltLat - (w - 0.5) * 14, gaps = smooth(0.38, 0.5, fbm(x * 5, y * 5, z * 5, 2, 173));
+		col = mix3(col, S.canyon, (1 - smooth(0, S.canyonWidth, Math.abs(off))) * gaps * 0.8);
+		const edge = S.capLat + (n - 0.5) * 16;
+		return { c: mix3(col, S.cap, smooth(edge - 8, edge + 6, latD) * 0.9) };
 	},
 };
 
