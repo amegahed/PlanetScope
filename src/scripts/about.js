@@ -13,6 +13,7 @@
 		e.preventDefault();
 		dialog.classList.remove('closing');
 		dialog.showModal();
+		dialog.focus();    // the box itself, not its close button (which would show highlighted on phones)
 	});
 
 	// Play the closing animation, then close. Closes at once with reduced motion, and has a fallback in case the

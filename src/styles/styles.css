@@ -464,9 +464,18 @@ a.icon-button {
 	cursor: pointer;
 }
 
-.about-close:hover {
-	background: var(--bg-alt);
-	color: var(--secondary-text);
+/* Hover look only with a mouse: on touch screens a tap would leave it stuck on */
+@media (hover: hover) {
+	.about-close:hover {
+		background: var(--bg-alt);
+		color: var(--secondary-text);
+	}
+}
+
+/* The dialog takes the focus itself when it opens (scripts/about.js), rather than its close button, so nothing is highlighted;
+   Tab still moves to the close button and the links */
+.about-dialog:focus {
+	outline: none;
 }
 
 /* Phones: the dialog fills the whole screen, with no margin, border or rounded corners around it */
@@ -990,9 +999,11 @@ a.icon-button {
 	cursor: pointer;
 }
 
-.orrery .info-close:hover {
-	background: var(--bg-alt);
-	color: var(--secondary-text);
+@media (hover: hover) {
+	.orrery .info-close:hover {
+		background: var(--bg-alt);
+		color: var(--secondary-text);
+	}
 }
 
 .orrery .info-type {
