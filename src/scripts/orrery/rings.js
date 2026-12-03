@@ -105,13 +105,21 @@ function ringUnlitRatio(kind, mu0, mu) {
 // which side of the planet it is on (drawn behind or in front), and an exact soft-edged test against the planet's shadow.
 // Renders into two offscreen canvases: p.rb (ring behind the planet) and p.rf (in front).
 // rp = planet radius in pixels, L = unit vector toward the Sun. Returns the ring extent in planet radii.
+const RING_REUSE = 1e-4;    // how far (unit-vector components) the view or Sun may move before the rings are drawn again
 function renderRings(p, rp, L) {
 	const kind = p.rings, lut = RING_LUT[kind], ext = RING_EXT[kind];
 	const n = Math.max(8, Math.min(RENDER.maxRingTexture, Math.ceil(2 * rp * ext * dpr) + 2));
 	if (!p.rb || p.rb.cv.width !== n) {
 		const mk = () => { const cv = document.createElement('canvas'); cv.width = cv.height = n; const g = cv.getContext('2d'); return { cv, g, img: g.createImageData(n, n) }; };
-		p.rb = mk(); p.rf = mk();
+		p.rb = mk(); p.rf = mk(); p.ringKey = null;
 	}
+
+	// The images depend only on the view's and the Sun's directions and on Shading (the planet's spin axis is fixed), so
+	// they're kept until one of those changes by more than a small fraction of a pixel. With the camera still, that's
+	// about once a second at ordinary speeds instead of every frame.
+	const key = [...RW, ...UW, ...TW, ...L], old = p.ringKey;
+	if (old && old.lighting === state.lighting && key.every((v, i) => Math.abs(v - old.v[i]) < RING_REUSE)) return ext;
+	p.ringKey = { v: key, lighting: state.lighting };
 	const db = p.rb.img.data, df = p.rf.img.data;
 	db.fill(0); df.fill(0);
 

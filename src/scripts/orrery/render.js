@@ -130,6 +130,12 @@ function planetSpin(p, L) {
 	return Math.atan2(dot3(L, p.frame.e2), dot3(L, p.frame.e1)) - sh.faceSunLon * DEG;
 }
 
+// Does a circle at screen (x, y) with radius reach (pixels) touch the screen?
+const onScreen = (x, y, reach) => x + reach >= 0 && x - reach <= W && y + reach >= 0 && y - reach <= H;
+
+// How far a body's rendered image reaches, in its radii: past the disc by its atmosphere glow, if it has one (see renderBody)
+const bodyExtent = b => b.sh.atmo ? LIGHT.atmosphereExtent : 1;
+
 // A planet's radius on screen (pixels), at least scale.minPixels so tiny true-scale planets stay visible
 const planetPx = p => Math.max(SCALE.minPixels, p.r * p.q.k);
 
@@ -141,10 +147,12 @@ function drawPlanet(p, t) {
 
 	// Off screen (disc, halo and rings all outside the view): skip it. Rendering a surface costs a few milliseconds, and
 	// zoomed in on one planet the others can be large but out of sight.
-	const reach = r * Math.max(HL.hoverHalo, p.rings ? RING_EXT[p.rings] : 0);
-	if (q.x + reach < 0 || q.x - reach > W || q.y + reach < 0 || q.y - reach > H) return;
+	if (!onScreen(q.x, q.y, r * Math.max(HL.hoverHalo, p.rings ? RING_EXT[p.rings] : 0))) return;
 	const L = norm3([-p.x, -p.y, -p.z]);
-	const rext = p.rings ? renderRings(p, r, L) : 0;
+
+	// The halo can reach the screen while the rings or the disc are still off it: then skip those (they're the costly part)
+	const rext = p.rings && onScreen(q.x, q.y, r * RING_EXT[p.rings]) ? renderRings(p, r, L) : 0;
+	const disc = onScreen(q.x, q.y, r * bodyExtent(p));
 	if (rext) ctx.drawImage(p.rb.cv, q.x - rext * r, q.y - rext * r, 2 * rext * r, 2 * rext * r);
 
 	// Soft glow so small planets stay findable; stronger when hovered
@@ -153,8 +161,8 @@ function drawPlanet(p, t) {
 	const halo = ctx.createRadialGradient(q.x, q.y, r * 0.9, q.x, q.y, hr);
 	halo.addColorStop(0, hexA(p.glow, hl ? HL.hoverHaloOpacity : HL.haloOpacity)); halo.addColorStop(1, hexA(p.glow, 0));
 	ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(q.x, q.y, hr, 0, TAU); ctx.fill();
-	if (state.lighting) renderBody(p, q.x, q.y, r, L, planetSpin(p, L));
-	else drawFlat(p, q.x, q.y, r, state.hover === p);
+	if (disc && state.lighting) renderBody(p, q.x, q.y, r, L, planetSpin(p, L));
+	else if (disc) drawFlat(p, q.x, q.y, r, state.hover === p);
 
 	// Outline appears only while the mouse is over the planet; drawn just outside the disk so it doesn't cover the surface.
 	// The flat look (Shading off) shows hover by filling the disc with its outline color instead.
@@ -191,6 +199,9 @@ function drawMoon(m, t) {
 	// Tidally locked: the same face always points at its planet
 	const r = Math.max(m.minPixels, m.r * q.k), hl = state.hover === m;
 	m.sx = q.x; m.sy = q.y; m.sr = Math.max(r, 4);    // for hit-testing (moons can be clicked for their information card)
+
+	// Off screen: nothing to draw (zoomed in on one planet, the other planets' moons would still cost a surface render each)
+	if (!onScreen(q.x, q.y, Math.max(r * bodyExtent(m), m.sr) + HL.outlineWidth)) return;
 	if (state.lighting) renderBody(m, q.x, q.y, r, norm3([-P[0], -P[1], -P[2]]), th + Math.PI);
 	else drawFlat(m, q.x, q.y, r, hl);
 

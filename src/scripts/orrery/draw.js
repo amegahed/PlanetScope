@@ -95,15 +95,18 @@ function drawOrbit(p) {
 // Asteroid belt: tiny dots, each moving at its own Kepler speed.
 // beltRocks() projects every rock and returns them sorted far-to-near; drawRock() draws one.
 // render() interleaves them with the Sun and planets by depth, so rocks in front of a planet are drawn over it.
+// Rocks off screen are left out (zoomed in on one planet, nearly all of them are).
 function beltRocks() {
-	const rocks = BELT.map(b => {
+	const rocks = [];
+	for (const b of BELT) {
 		const th = (b.L0 + 360 * state.days / b.P) * DEG, R = lerp(b.Rs, b.Rt, orbitMix);
-		return { b, q: proj(R * Math.cos(th), R * Math.sin(th), b.z) };
-	});
+		const q = proj(R * Math.cos(th), R * Math.sin(th), b.z), d = rockSize(b, q);
+		if (onScreen(q.x, q.y, d / 2)) rocks.push({ b, q, d });
+	}
 	return rocks.sort((u, v) => v.q.depth - u.q.depth);
 }
-function drawRock({ b, q }) {
-	const d = b.s * Math.max(0.7, q.k * sizeF);    // diameter in pixels (shrinks with the bodies when orbits are to scale)
+const rockSize = (b, q) => b.s * Math.max(0.7, q.k * sizeF);    // diameter in pixels (shrinks with the bodies when orbits are to scale)
+function drawRock({ b, q, d }) {
 	ctx.fillStyle = `rgba(${BELT_COLOR},${b.o})`;
 	ctx.beginPath(); ctx.arc(q.x, q.y, d / 2, 0, TAU); ctx.fill();
 }
