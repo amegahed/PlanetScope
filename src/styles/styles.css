@@ -158,15 +158,12 @@ a.icon-button {
 	gap: 4px;
 }
 
-/* Phones: too narrow for the full name and every header button. The name and buttons shrink a little, and the GitHub
-   link (also in the About box) is left out. */
+/* Phones: too narrow for every header button. The buttons shrink a little, and the GitHub link (also in the About box)
+   and the full screen button (scripts/fullscreen.js hides it on touch devices too: a phone's app already fills the
+   screen) are left out, which leaves room for the logo and name at full size. */
 @media (max-width: 480px) {
 	.site-header {
 		gap: 8px;
-	}
-
-	.site-header .brand-name {
-		font-size: 1.25rem;
 	}
 
 	.header-actions {
@@ -178,7 +175,8 @@ a.icon-button {
 		height: 36px;
 	}
 
-	.site-header .github-link {
+	.site-header .github-link,
+	.site-header .fullscreen-toggle {
 		display: none;
 	}
 }
@@ -193,11 +191,7 @@ a.icon-button {
 	}
 
 	.site-header .brand-name {
-		font-size: 1rem;
-	}
-
-	.brand-logo+.brand-name {
-		margin-left: 8px;
+		font-size: 1.25rem;
 	}
 
 	.site-header .icon-button {
