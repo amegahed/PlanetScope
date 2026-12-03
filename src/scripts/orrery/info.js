@@ -38,7 +38,6 @@ function showInfo(b) {
 	const i = INFO[b.name] || {};
 	infoBody = b;
 	document.getElementById('infoName').textContent = b.label || b.name;
-	document.getElementById('infoName').style.color = b.glow || '';
 	document.getElementById('infoType').textContent = i.type || '';
 	document.getElementById('infoAbout').textContent = i.about || '';
 	showPhoto(b);

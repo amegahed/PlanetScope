@@ -985,9 +985,10 @@ a.icon-button {
 .orrery .info-name {
 	margin: 0;
 	font: 700 1.2rem var(--font-brand);
+	color: var(--scene-label-hover);
+	/* the same color as a highlighted body's label */
 }
 
-/* colored with the body's glow color */
 .orrery .info-close {
 	display: inline-grid;
 	place-items: center;
