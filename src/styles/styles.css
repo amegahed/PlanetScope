@@ -720,7 +720,6 @@ a.icon-button {
 	border: 1px solid var(--border);
 	backdrop-filter: saturate(1.6) blur(12px);
 	-webkit-backdrop-filter: saturate(1.6) blur(12px);
-	box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
 }
 
 .orrery .card-head {
@@ -1173,6 +1172,5 @@ a.icon-button {
 			max(16px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
 		border: 0;
 		border-radius: 0;
-		box-shadow: none;
 	}
 }
