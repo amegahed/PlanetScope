@@ -69,7 +69,8 @@ function showInfo(b) {
 	infoEl.classList.remove('closing'); clearTimeout(infoCloseTimer);    // reopened while closing: stay open
 	infoEl.hidden = false;    // showing it starts its opening animation (styles.css)
 }
-// A photo of the body (SOLAR_DATA.photos): images/photos/<name>.jpg, with what took it, and its credit linking to the source.
+// A photo of the body (SOLAR_DATA.photos): images/photos/<name>.jpg, with what took it and its credit (plain text, not a
+// link to the source, so a tap can't open another page).
 // Hidden for a body without one.
 const PHOTOS = SOLAR_DATA.photos || {};
 const photoEl = document.getElementById('infoPhoto'), photoImg = document.getElementById('infoPhotoImg');
@@ -81,8 +82,7 @@ function showPhoto(b) {
 	photoImg.src = `images/photos/${b.name.toLowerCase()}.jpg`;
 	photoImg.alt = `Photo of ${b.label || b.name}: ${ph.caption}`;
 	document.getElementById('infoPhotoCaption').textContent = ph.caption;
-	const credit = document.getElementById('infoPhotoCredit');
-	credit.textContent = ph.credit; credit.href = ph.source || '';
+	document.getElementById('infoPhotoCredit').textContent = ph.credit;
 }
 // Closing plays the same fade-and-shrink as the About dialog, then hides the card (at once with reduced motion; a timer
 // makes sure it hides even if the animation's end never arrives)
