@@ -68,9 +68,12 @@ function drawConstellations() {
 	}
 }
 
+// Highlighted: hovered, or the body whose information card is open (infoBody, info.js): outlined, with its label and orbit shown
+const highlighted = b => state.hover === b || infoBody === b;
+
 // Faint orbit line (highlighted in the planet's colour on hover) plus a glowing trail behind the planet
 function drawOrbit(p) {
-	const sel = state.hover === p;
+	const sel = highlighted(p);
 	ctx.beginPath();
 	for (let i = 0; i <= ORB.segments; i++) {
 		const E = i / ORB.segments * TAU, q = proj(...orbitPos(p, E));
@@ -259,7 +262,7 @@ function drawCorona(X, Y, r, t, hl) {
 function drawSun(t) {
 	const q = proj(0, 0, 0);
 	const r = SUN.r * q.k;
-	const hl = state.hover === SUN;
+	const hl = highlighted(SUN);
 	SUN.sx = q.x; SUN.sy = q.y; SUN.sr = r;
 	if (state.lighting) drawSunLit(q, r, hl, t);
 	else drawFlat(SUN, q.x, q.y, r, hl);

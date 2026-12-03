@@ -157,17 +157,17 @@ function drawPlanet(p, t) {
 	if (rext) ctx.drawImage(p.rb.cv, q.x - rext * r, q.y - rext * r, 2 * rext * r, 2 * rext * r);
 
 	// Soft glow so small planets stay findable; stronger when hovered
-	const hl = state.hover === p;
+	const hl = highlighted(p);
 	const hr = r * (hl ? HL.hoverHalo : HL.halo);
 	const halo = ctx.createRadialGradient(q.x, q.y, r * 0.9, q.x, q.y, hr);
 	halo.addColorStop(0, hexA(p.glow, hl ? HL.hoverHaloOpacity : HL.haloOpacity)); halo.addColorStop(1, hexA(p.glow, 0));
 	ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(q.x, q.y, hr, 0, TAU); ctx.fill();
 	if (disc && state.lighting) renderBody(p, q.x, q.y, r, L, planetSpin(p, L));
-	else if (disc) drawFlat(p, q.x, q.y, r, state.hover === p);
+	else if (disc) drawFlat(p, q.x, q.y, r, highlighted(p));
 
 	// Outline appears only while the mouse is over the planet; drawn just outside the disk so it doesn't cover the surface.
 	// The flat look (Shading off) shows hover by filling the disc with its outline color instead.
-	if (state.hover === p && state.lighting) {
+	if (highlighted(p) && state.lighting) {
 		const ow = HL.outlineWidth;
 		ctx.strokeStyle = hexA(p.glow, 1); ctx.lineWidth = ow;
 		ctx.beginPath(); ctx.arc(q.x, q.y, r + ow / 2, 0, TAU); ctx.stroke();
@@ -198,7 +198,7 @@ function drawMoon(m, t) {
 	const { th, P } = moonAt(m), q = proj(...P);
 
 	// Tidally locked: the same face always points at its planet
-	const r = Math.max(m.minPixels, m.r * q.k), hl = state.hover === m;
+	const r = Math.max(m.minPixels, m.r * q.k), hl = highlighted(m);
 	m.sx = q.x; m.sy = q.y; m.sr = Math.max(r, 4);    // for hit-testing (moons can be clicked for their information card)
 
 	// Off screen: nothing to draw (zoomed in on one planet, the other planets' moons would still cost a surface render each)
@@ -319,8 +319,8 @@ function render(t) {
 	}
 	updateCenter(t);
 	for (const p of PLANETS) p.q = proj(p.x, p.y, p.z);
-	// Orbit lines and trails; with Orbits off, only the hovered planet's (like its label)
-	for (const p of PLANETS) if (state.orbits || state.hover === p) drawOrbit(p);
+	// Orbit lines and trails; with Orbits off, only the highlighted planet's (like its label)
+	for (const p of PLANETS) if (state.orbits || highlighted(p)) drawOrbit(p);
 	if (state.comets && state.orbits) drawCometTrack();
 
 	// Sun, planets, moons and asteroid belt rocks are drawn far-to-near so nearer things correctly overlap farther ones
@@ -338,10 +338,10 @@ function render(t) {
 	while (ri < rocks.length) drawRock(rocks[ri++]);
 	drawFlare(t);    // the Sun's lens flare shines over everything but the labels
 
-	// Labels go on top of everything; the hovered planet's label shows even when labels are switched off
-	if (state.labels || state.hover) {
+	// Labels go on top of everything; the highlighted planet's label shows even when labels are switched off
+	if (state.labels || state.hover || infoBody) {
 		for (const p of PLANETS) {
-			const hl = state.hover === p;
+			const hl = highlighted(p);
 			if (!state.labels && !hl) continue;
 			const extra = p.rings ? planetPx(p) * (RING_STYLES[p.rings].labelClearance || 0) : 0;
 			label(p.label || p.name, p.q.x, p.q.y + planetPx(p) + LABEL.gap + extra, hl ? labelColors.hover : labelColors.normal, hl, p);
